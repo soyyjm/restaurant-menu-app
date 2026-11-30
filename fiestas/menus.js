@@ -79,8 +79,8 @@ window.FIESTAS = {
       date: '2027-01-01', name: 'Año Nuevo', ca: 'Any Nou', zh: '元旦', price: 55.5, kidsPrice: 22,
       deadline: '2026-12-27', theme: 'nuevo',
       pica: { key: 'pica1b', items: [
-        { es: 'Tabla de embutidos selectos de Galicia y queso de tetilla con tostas de pan', plate: true },
-        { es: 'Croquetas caseras variadas (setas, jamón ibérico y chipirones)', perPerson: 2 },
+        { es: 'Tabla de embutidos ibéricos y quesos artesanos', plate: true },
+        { es: 'Croquetas caseras variadas (setas, cochinillo y chipirones)', perPerson: 2 },
         { es: 'Gambas al ajillo con guindilla', plate: true },
         { es: 'Pan de coca con tomate y aceite de oliva virgen extra', perPerson: 2 }
       ] },
