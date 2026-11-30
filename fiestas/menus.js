@@ -106,24 +106,30 @@ window.FIESTAS = {
       }
     },
     {
-      date: '2027-01-06', name: 'Reyes', ca: 'Reis', zh: '三王节', price: 40, kidsPrice: 22,
+      date: '2027-01-06', name: 'Reyes', ca: 'Reis', zh: '三王节', price: 45, kidsPrice: 22,
       deadline: '2027-01-02', theme: 'reyes',
-      pica: { key: 'pica6', items: ['Pan de coca con tomate', 'Croquetas de pollo rustido', { es: 'Calamares a la andaluza', plate: true }, { es: 'Bravas “corona”', plate: true }] },
+      pica: { key: 'pica6b', items: [
+        { es: 'Ensaladilla rusa casera', plate: true },
+        { es: 'Croquetas caseras de torreznos', perPerson: 2 }
+      ] },
       menu: {
         primero: [
-          { key: 'huev6', es: 'Huevo a baja temperatura, parmentier, setas y jamón', tags: ['firma'] },
-          { key: 'mari6', es: 'Crema de marisco con picatostes' },
-          { key: 'cabr6', es: 'Ensalada de queso de cabra, granada y nueces', tags: ['veg'] }
+          { key: 'vent6', es: 'Ensalada de tomate con ventresca de atún' },
+          { key: 'ravb6', es: 'Raviolis de boletus con crema de setas y virutas de parmesano', tags: ['veg'] },
+          { key: 'tart6', es: 'Tartar de salmón con aguacate y vinagreta de cítricos' },
+          { key: 'huer6', es: 'Huevos rotos con jamón ibérico' }
         ],
         segundo: [
-          { key: 'carr6', es: 'Carrillera ibérica al vino tinto, puré trufado', tags: ['firma'] },
-          { key: 'merl6', es: 'Merluza al horno con patata panadera y ajada' },
-          { key: 'poll6', es: 'Pollo de corral asado al tomillo' }
+          { key: 'entr6', es: 'Entrecot de lomo alto a la brasa (aprox. 250 g) con patatas fritas caseras y pimientos del Padrón' },
+          { key: 'cala6', es: 'Calamares rellenos de gambas en salsa marinera' },
+          { key: 'pael6', es: 'Paella de marisco con cigalas' },
+          { key: 'pfar6', es: 'Pollo de payés farcit con castañas, ciruelas y piñones' }
         ],
         postre: [
-          { key: 'tort6', es: 'Mini tortell de Reyes', tags: ['firma'] },
           { key: 'brow6', es: 'Brownie con helado de vainilla' },
-          { key: 'sorm6', es: 'Sorbete de mandarina' }
+          { key: 'tira6', es: 'Tiramisú casero' },
+          { key: 'rosc6', es: 'Roscón de Reyes' },
+          { key: 'sorm6', es: 'Sorbete de mandarina con cava' }
         ]
       }
     }
