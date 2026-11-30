@@ -120,7 +120,7 @@ window.FIESTAS = {
           { key: 'huer6', es: 'Huevos rotos con jamón ibérico' }
         ],
         segundo: [
-          { key: 'entr6', es: 'Entrecot de lomo alto a la brasa (aprox. 250 g) con patatas fritas caseras y pimientos del Padrón' },
+          { key: 'entr6', es: 'Entrecot de lomo alto a la brasa (aprox. 250 g) con patatas fritas caseras y pimientos del Padrón', punto: true },
           { key: 'cala6', es: 'Calamares rellenos de gambas en salsa marinera' },
           { key: 'pael6', es: 'Paella de marisco con cigalas' },
           { key: 'pfar6', es: 'Pollo de payés farcit con castañas, ciruelas y piñones' }
@@ -155,7 +155,7 @@ window.FIESTAS = {
 // Price as written in Spain: 55 → "55", 55.5 → "55,50".
 window.FIESTAS.eur = n => Number.isInteger(+n) ? String(+n) : (+n).toFixed(2).replace('.', ',');
 window.FIESTAS.dayOf = date => window.FIESTAS.days.find(d => d.date === date);
-// Doneness (dishes with punto: true, e.g. the chuletón): the guest picks it per diner, so the order
+// Doneness (dishes with punto: true, e.g. the Reyes entrecot): the guest picks it per diner, so the order
 // stores one key per doneness, <key>~p1 / ~p2 / ~p3, counted like any dish (no DB change needed).
 window.FIESTAS.puntos = [
   { id: 'p1', es: 'Poco hecho', ca: 'Poc fet', zh: '偏生（三分）' },
