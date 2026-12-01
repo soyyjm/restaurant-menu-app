@@ -138,3 +138,4 @@
 - 2026-12-01: Reyes (6 de enero) definitivo, 45 €, 2 tapas + 4/4/4. Claves nuevas: `pica6b`, `vent6`, `ravb6` (raviolis de boletus Artipasta), `tart6`, `huer6`, `entr6`, `cala6`, `pael6`, `pfar6` (pollo farcit comprado hecho, al horno), `tira6`, `rosc6`; se mantienen `brow6` y `sorm6` (ahora con cava). Se retiran `pica6`, `huev6`, `mari6`, `cabr6`, `carr6`, `merl6`, `poll6`, `tort6`. El pan se sirve aparte y no figura en el menú. El punto de la carne (`punto`) sigue sin activar para el entrecot.
 - 2026-12-01: se activa el punto de la carne para `entr6` (Reyes); el aviso del pedido dice "entrecot" en lugar de "chuletón".
 - 2026-12-01: Reyes – los calamares rellenos (`cala6`) pasan a `sepi6` Sepia a la plancha con corazón de alcachofa confitada (el mismo de Navidad, entero) y espárragos trigueros: gusta a la clientela mayor y evita dos platos "rellenos".
+- Sepia de Reyes: entera (una por persona, aprox. 250–300 g limpia), con cortes en el lomo, sin ajo y perejil.
