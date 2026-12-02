@@ -3338,7 +3338,39 @@ function stageMenu() {
 
 async function saveMenu() {
   if (!stageMenu()) return false;
-  return syncPending();
+  const saved = syncPending();
+  fillMenuEnglish();
+  return saved;
+}
+
+// Dishes only in the day's menu (not in the library) get their English name stored in the menu itself,
+// for the website. Library dishes take theirs from the library. Each name is tried once per page load.
+function inTodayMenu(d) { return Object.values(todayMenu).some(list => Array.isArray(list) && list.includes(d)); }
+async function fillMenuEnglish() {
+  // State lives on the function: saveMenu may run before later top-level lines.
+  const state = fillMenuEnglish.state ||= { running: false, tried: new Set() };
+  if (PREVIEW_ONLY || state.running) return;
+  const name = d => String(d.spanish || '').trim().toLowerCase();
+  const fromLibrary = new Set(library.filter(d => String(d.english || '').trim()).map(name));
+  const todo = Object.values(todayMenu).flat().filter(d => needsEnglish(d) && !fromLibrary.has(name(d)) && !state.tried.has(name(d)));
+  if (!todo.length) return;
+  state.running = true;
+  let changed = 0;
+  try {
+    for (const d of todo) {
+      const es = d.spanish;
+      state.tried.add(name(d));
+      try {
+        const en = await translateDishToEnglish(es);
+        // Skip dishes renamed or removed meanwhile, or a menu for another date now on screen.
+        if (en && d.spanish === es && needsEnglish(d) && inTodayMenu(d)) { d.english = en; changed++; }
+      } catch {}
+    }
+  } finally {
+    state.running = false;
+  }
+  if (changed) await saveMenu();
+  else fillMenuEnglish();
 }
 
 // Merge instead of replacing, so unsynced local changes survive and a dish another device already saved is not added twice.
