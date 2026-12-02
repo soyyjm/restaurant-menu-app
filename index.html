@@ -2462,6 +2462,7 @@ kbd {
     <div class="preview-actions">
       <button class="btn btn-primary" id="btnPDF">🖨️ Imprimir / PDF</button>
       <button class="btn btn-olive" id="btnShare">📤 Compartir</button>
+      <button class="btn btn-secondary" id="btnPrep" title="Lista de preparación para la cocina, con casillas para marcar e imprimir">🧑‍🍳 Lista de cocina</button>
       <button class="btn btn-secondary" id="btnUndo" disabled>↶ Deshacer</button>
       <button class="btn btn-secondary" id="btnClear" style="color:var(--wine)">🗑️ Vaciar</button>
     </div>
@@ -2685,6 +2686,7 @@ kbd {
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="menu-workflows.js"></script>
+<script src="prep-list.js"></script>
 <script>
 // ============================================================
 // MENÚ DEL DÍA v2.0 — Streamlined Daily Workflow
@@ -3479,6 +3481,7 @@ async function callGeminiProxy({ pdf, ...payload }) {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok && pdf && data.menu) return { menu: data.menu, model: data.model };
+    if (res.ok && data.prep) return { prep: data.prep, model: data.model };
     if (res.ok && data.text) return { text: data.text, model: data.model };
     return { error: `HTTP ${res.status}: ${data.error || 'error del servidor'}` };
   } catch (e) {
@@ -4443,6 +4446,7 @@ function bindEvents() {
   $('resetPrice').addEventListener('click', resetPriceForDate);
   $('btnPDF').addEventListener('click', () => openDailyPdf());
   $('btnShare').addEventListener('click', shareMenu);
+  $('btnPrep').addEventListener('click', openDailyPrep);
   $('mobilePDF').addEventListener('click', () => openDailyPdf());
   $('mobileShare').addEventListener('click', shareMenu);
   $('mobilePreview').addEventListener('click', () => $('previewSidebar').scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -4838,6 +4842,36 @@ const SECTION_NAMES = { primer: 'Primer plato', segundo: 'Segundo plato', postre
 
 function menuDishCount(menu = todayMenu) {
   return ['primer', 'segundo', 'postre'].reduce((n, c) => n + (menu?.[c] || []).length, 0);
+}
+
+// ==================== KITCHEN PREP LIST (prep-list.js) ====================
+const generatePrepWithGemini = ({ dishes, covers }) => callGeminiProxy({ task: 'prep', dishes, covers });
+
+function openDailyPrep() {
+  if (!window.PrepList) return toast('No se pudo cargar la lista de cocina. Recarga la página.', 'error');
+  const date = $('menuDate').value;
+  const courses = [['primeros', 'primer'], ['segundos', 'segundo'], ['postres', 'postre']]
+    .map(([key, cat]) => ({ key, title: SECTION_NAMES[cat], dishes: (todayMenu[cat] || []).map(d => d.spanish) }));
+  const opened = PrepList.open({
+    scope: `dia_${date}`, title: 'Menú del Día',
+    subtitle: menuDateLabel(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    courses, generate: generatePrepWithGemini
+  });
+  if (!opened) toast('Añade platos al menú antes de crear la lista de cocina.', 'error');
+}
+
+function mcOpenPrep() {
+  if (!window.PrepList) return toast('No se pudo cargar la lista de cocina. Recarga la página.', 'error');
+  if (!mcCurrentMenu) return;
+  const sections = mcGatherSections();
+  const opened = PrepList.open({
+    scope: `mc_${mcCurrentMenu.id || 'nuevo'}`,
+    title: mcCurrentMenu.name || 'Menú cerrado',
+    subtitle: menuDateLabel(localDate(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    courses: sections.map(sec => ({ title: [sec.title, sec.subtitle].filter(Boolean).join(' '), dishes: (sec.dishes || []).map(d => d.name) })),
+    generate: generatePrepWithGemini
+  });
+  if (!opened) toast('El menú no tiene platos.', 'error');
 }
 
 function menuDateLabel(date, options = { day: 'numeric', month: 'long' }) {
@@ -5785,6 +5819,7 @@ function mcRenderEditor() {
       <div class="mc-topbar-actions">
         <button class="mc-btn mc-btn-save" id="mc-save-btn" type="button">💾 Guardar</button>
         <button class="mc-btn mc-btn-dup" id="mc-dup-btn" type="button" title="Crear un menú nuevo e independiente a partir de este">⧉ Duplicar</button>
+        <button class="mc-btn mc-btn-dup" id="mc-prep-btn" type="button" title="Lista de preparación para la cocina, con casillas para marcar e imprimir">🧑‍🍳 Cocina</button>
         <button class="mc-btn mc-btn-dup mc-jump-preview" id="mc-jump-preview" type="button">Vista previa ↓</button>
         <details class="mc-menu">
           <summary class="mc-btn mc-btn-dup" title="Más acciones" aria-label="Más acciones">⋯</summary>
@@ -7038,6 +7073,7 @@ function mcBindEditorEvents() {
     const has = cls => t.classList.contains(cls);
     if (t.id === 'mc-save-btn') mcSaveMenu();
     else if (t.id === 'mc-dup-btn') mcDuplicateMenu();
+    else if (t.id === 'mc-prep-btn') mcOpenPrep();
     else if (t.id === 'mc-del-btn') mcDeleteMenu();
     else if (t.id === 'mc-discard-draft') mcDiscardDraft();
     else if (t.id === 'mc-translate-ca-btn') mcTranslateAll('ca');

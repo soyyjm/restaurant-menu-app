@@ -129,3 +129,23 @@ test('400 on the first structured-output shape retries with the classic shape; G
   assert.equal(bad.status, 502);
   assert.ok(!(await bad.text()).includes('secret-detail'));
 });
+
+test('prep task: validates dishes and returns the structured kitchen list', async () => {
+  assert.equal((await handler(req({ task: 'prep', dishes: [] }))).status, 400);
+  assert.equal((await handler(req({ task: 'prep', dishes: Array.from({ length: 61 }, (_, i) => ({ course: 'primeros', name: `Plato ${i}` })) }))).status, 413);
+  assert.equal(calls.length, 0);
+  const prep = { sections: [{ key: 'segundos', items: [{ dish: 'Entrecot', task: 'Atemperar el entrecot' }] }] };
+  geminiReply = () => ({ status: 200, body: { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(prep) }] } }] } });
+  // A long menu fits although it is larger than the translation limit.
+  const dishes = Array.from({ length: 40 }, (_, i) => ({ course: i % 2 ? 'segundos' : 'primeros', name: `Plato bastante largo número ${i} con guarnición` }));
+  dishes.push({ course: 'segundos', name: 'Entrecot' });
+  const res = await handler(req({ task: 'prep', dishes, covers: 30 }));
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).prep, prep);
+  const sent = JSON.parse(calls.at(-1).init.body);
+  assert.match(sent.contents[0].parts[0].text, /Servings: 30/);
+  assert.match(sent.contents[0].parts[0].text, /Entrecot/);
+  assert.ok(sent.generationConfig.responseJsonSchema);
+  geminiReply = () => ({ status: 200, body: { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"sections":[' }] } }] } });
+  assert.equal((await handler(req({ task: 'prep', dishes: [{ course: 'primeros', name: 'Sopa' }] }))).status, 502);
+});
