@@ -562,6 +562,10 @@ body {
 
 .library-item .lib-es { flex: 1; }
 .library-item .lib-ca { color: var(--ink-faint); font-style: italic; font-size: 12px; flex: 1; }
+.library-item .lib-en { display: block; font-style: normal; font-size: 11px; color: var(--ink-faint); }
+.library-english { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-faint); margin: 4px 0 10px; }
+.library-english button { font: inherit; padding: 4px 10px; border: 1px solid var(--cream); border-radius: var(--radius); background: var(--paper); cursor: pointer; }
+.library-english button:disabled { opacity: .6; cursor: default; }
 
 .library-item .lib-add {
   opacity: 0;
@@ -2417,6 +2421,7 @@ kbd {
           <button data-filter="postre" aria-pressed="false">Postres</button>
         </div>
         <div id="libraryDuplicates"></div>
+        <div id="libraryEnglish" class="library-english"></div>
         <div id="libraryList"></div>
       </div>
     </div>
@@ -3660,6 +3665,7 @@ async function addToMenu() {
   if (alsoLibrary && !inLibrary) {
     library.unshift({ id: uid(), spanish: es, catalan: ca, category: cat, created_at: new Date().toISOString() });
     await saveLibrary();
+    fillEnglish([library[0]]);
   }
   if (!inMenu) {
     todayMenu[cat].push({ id: uid(), spanish: es, catalan: ca, category: cat });
@@ -3688,6 +3694,7 @@ async function addToLibrary() {
   clearInputs();
   renderLibrary();
   toast('Guardado en biblioteca', 'success');
+  fillEnglish([dish]);
 }
 
 async function addFromLibrary(id) {
@@ -3744,16 +3751,20 @@ async function saveLibraryEdit(id) {
   if (!row || !dish) return;
   const es = row.querySelector('.edit-es').value.trim();
   const ca = row.querySelector('.edit-ca').value.trim();
+  let en = (row.querySelector('.edit-en')?.value || '').trim();
   const category = row.querySelector('.edit-category').value;
   if (!es || !ca) { toast('Falta nombre o traducción', 'error'); return; }
   if (library.some(d => d.id !== id && MenuWorkflows.key(d.spanish, d.category) === MenuWorkflows.key(es, category))) {
     toast('Ya existe en la biblioteca', 'info'); return;
   }
-  Object.assign(dish, { spanish: es, catalan: ca, category, updated_at: new Date().toISOString() });
+  // Spanish name changed but English left as it was: translate the new name again.
+  if (es !== dish.spanish && en === String(dish.english || '').trim()) en = '';
+  Object.assign(dish, { spanish: es, catalan: ca, english: en, category, updated_at: new Date().toISOString() });
   libraryEditingId = null;
   renderLibrary();
   await saveLibrary();
   toast('Plato de la biblioteca actualizado', 'success');
+  if (!en) fillEnglish([dish]);
 }
 
 async function moveInMenu(id, category, direction) {
@@ -3805,6 +3816,8 @@ async function saveInlineEdit(id, category) {
   dish.spanish = es;
   dish.catalan = ca;
   dish.category = newCategory;
+  // A copied English name would describe the old dish.
+  if (es !== oldSpanish) delete dish.english;
 
   if (newCategory !== category) {
     sourceList.splice(idx, 1);
@@ -3818,6 +3831,7 @@ async function saveInlineEdit(id, category) {
     d.catalan.toLowerCase() === oldCatalan.toLowerCase()
   );
   if (libraryDish && row.querySelector('.edit-library')?.checked) {
+    if (es !== libraryDish.spanish) libraryDish.english = '';
     libraryDish.spanish = es;
     libraryDish.catalan = ca;
     libraryDish.category = newCategory;
@@ -3827,6 +3841,7 @@ async function saveInlineEdit(id, category) {
   editingId = null;
   await saveMenu();
   if (libraryDish && row.querySelector('.edit-library')?.checked) await saveLibrary();
+  if (libraryDish && row.querySelector('.edit-library')?.checked && !libraryDish.english) fillEnglish([libraryDish]);
   renderMenuBuilder();
   renderPreview();
   renderLibrary();
@@ -4093,13 +4108,14 @@ async function addBatch() {
   }
   rememberUndo();
   let count = 0, libraryChanged = false;
+  const addedToLibrary = [];
   for (const row of selected) {
     const name = row.spanish.trim(), ca = row.catalan.trim(), cat = row.category;
     if (!todayMenu[cat].some(d=>MenuWorkflows.key(d.spanish,cat)===MenuWorkflows.key(name,cat))) {
       todayMenu[cat].push({id:uid(),spanish:name,catalan:ca,category:cat}); count++;
     }
     if ($('batchSaveLibrary').checked && !library.some(d=>MenuWorkflows.key(d.spanish,d.category)===MenuWorkflows.key(name,cat))) {
-      library.unshift({id:uid(),spanish:name,catalan:ca,category:cat,created_at:new Date().toISOString()}); libraryChanged=true;
+      library.unshift({id:uid(),spanish:name,catalan:ca,category:cat,created_at:new Date().toISOString()}); libraryChanged=true; addedToLibrary.push(library[0]);
     }
   }
   if (libraryChanged) pendingSaves.library = true;
@@ -4107,6 +4123,7 @@ async function addBatch() {
   await saveMenu();
   renderAll(); renderBatch();
   $('batchStatus').textContent = `${count} platos añadidos. Los duplicados se han omitido.`;
+  if (addedToLibrary.length) fillEnglish(addedToLibrary);
 }
 function bindBatchEvents() {
   $('batchText').addEventListener('input', e=> { batchDraft.text=e.target.value; saveLocal(); });
@@ -4226,6 +4243,7 @@ function renderLibrary() {
         html += `<div class="inline-edit-row library-edit-row" data-id="${d.id}">
           <input class="edit-es" value="${esc(d.spanish)}" placeholder="Español" aria-label="Español">
           <input class="edit-ca" value="${esc(d.catalan)}" placeholder="Català" aria-label="Català">
+          <input class="edit-en" value="${esc(d.english || '')}" placeholder="English (solo web)" aria-label="English (solo web)">
           <select class="edit-category" aria-label="Categoría">
             <option value="primer" ${cat === 'primer' ? 'selected' : ''}>Primer Plato</option>
             <option value="segundo" ${cat === 'segundo' ? 'selected' : ''}>Segundo Plato</option>
@@ -4244,7 +4262,7 @@ function renderLibrary() {
       html += `<div class="library-item ${inMenu ? 'in-menu' : ''}" data-action="add-from-library" data-id="${d.id}">
         <button class="favorite-toggle" data-favorite="${d.id}" aria-label="Favorito: ${esc(d.spanish)}" aria-pressed="${isFavorite}">${isFavorite ? '★' : '☆'}</button>
         <span class="lib-es">${esc(d.spanish)}</span>
-        <span class="lib-ca">${esc(d.catalan)}</span>
+        <span class="lib-ca">${esc(d.catalan)}${d.english ? `<span class="lib-en">EN · ${esc(d.english)}</span>` : ''}</span>
         ${last ? `<span class="lib-last" title="Última vez en el menú">${esc(menuDateLabel(last, { day: 'numeric', month: 'short' }))}</span>` : ''}
         <span class="lib-add">${inMenu ? '✓' : '+'}</span>
         <button class="lib-edit" data-action="edit-library" data-id="${d.id}" title="Editar" aria-label="Editar ${esc(d.spanish)}">✏️</button>
@@ -4256,6 +4274,69 @@ function renderLibrary() {
   
   if (!html) html = `<p style="color:var(--ink-faint);font-size:13px;padding:12px">${library.length ? 'Ningún plato coincide con el filtro.' : 'No hay platos guardados. Marca «Guardar también en la biblioteca» al añadir.'}</p>`;
   $('libraryList').innerHTML = html;
+  renderLibraryEnglish();
+}
+
+// English names are only for the website (restaurante-sol.com, English page, 12:50-16:00).
+// The printed menu never uses them.
+let englishRunning = false, englishProgress = '', englishWaiting = [];
+function needsEnglish(d) {
+  return d && String(d.spanish || '').trim() && !String(d.english || '').trim();
+}
+function renderLibraryEnglish() {
+  const box = $('libraryEnglish');
+  if (!box) return;
+  const missing = library.filter(needsEnglish).length;
+  if (englishRunning) { box.innerHTML = `<span>Traduciendo al inglés… ${esc(englishProgress)}</span>`; return; }
+  box.innerHTML = missing
+    ? `<span>Inglés para la web: ${missing === 1 ? 'falta 1 plato' : `faltan ${missing} platos`}.</span><button type="button" id="btnLibraryEnglish">Traducir al inglés</button>`
+    : (library.length ? '<span>Todos los platos tienen nombre en inglés (solo para la web).</span>' : '');
+}
+async function translateDishToEnglish(spanish) {
+  const { dishName, supplement } = splitSupplementSuffix(spanish);
+  const en = (await mcTranslateOneDish(dishName || spanish, 'en', 'es')).trim();
+  return en ? appendSupplementSuffix(en, supplement) : '';
+}
+// Fills English names for library dishes that have none. Runs in the background; a failure leaves the dish
+// without English and the web shows the Spanish name.
+async function fillEnglish(dishes = library.filter(needsEnglish), { quiet = true } = {}) {
+  if (PREVIEW_ONLY) return 0;
+  const todo = dishes.filter(needsEnglish);
+  if (!todo.length) return 0;
+  // Dishes added while a run is going wait for the next one.
+  if (englishRunning) { englishWaiting.push(...todo); return 0; }
+  englishRunning = true;
+  let done = 0, changed = 0, failed = 0;
+  englishProgress = `0/${todo.length}`;
+  renderLibraryEnglish();
+  const queue = [...todo];
+  const worker = async () => {
+    while (queue.length) {
+      const d = queue.shift();
+      const es = d.spanish;
+      try {
+        const en = await translateDishToEnglish(es);
+        // Skip dishes renamed, translated or removed meanwhile.
+        if (en && d.spanish === es && needsEnglish(d) && library.includes(d)) {
+          d.english = en;
+          d.updated_at = new Date().toISOString();
+          changed++;
+        }
+      } catch { failed++; }
+      englishProgress = `${++done}/${todo.length}`;
+      renderLibraryEnglish();
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(4, todo.length) }, worker));
+  } finally {
+    englishRunning = false;
+  }
+  if (changed) await saveLibrary();
+  renderLibrary();
+  if (englishWaiting.length) fillEnglish(englishWaiting.splice(0));
+  if (!quiet) toast(failed ? `${changed} traducidos, ${failed} sin traducir. Vuelve a intentarlo o escríbelos a mano.` : `${changed} platos traducidos al inglés · revísalos en la biblioteca`, failed ? 'error' : 'success');
+  return changed;
 }
 
 function renderHistory() {
@@ -4496,6 +4577,9 @@ function bindEvents() {
 
   // Library search and filters
   $('librarySearch').addEventListener('input', () => renderLibrary());
+  $('libraryEnglish').addEventListener('click', e => {
+    if (e.target.closest('#btnLibraryEnglish')) fillEnglish(undefined, { quiet: false });
+  });
   $('libraryFilters').addEventListener('click', e => {
     const btn = e.target.closest('[data-filter]');
     if (!btn) return;

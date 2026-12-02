@@ -183,7 +183,7 @@ Dish name: ${JSON.stringify(text)}`;
       { ...base, responseMimeType: 'application/json', responseSchema: LEGACY_TRANSLATION_SCHEMA }
     ].map(generationConfig => ({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig }));
   }
-  const prompt = `Translate the following restaurant menu text from ${LANG_NAMES[sourceLang]} to ${LANG_NAMES[targetLang]}. Return only the translation, no explanation.\n\nText: ${JSON.stringify(text)}`;
+  const prompt = `Translate the following restaurant menu text from ${LANG_NAMES[sourceLang]} to ${LANG_NAMES[targetLang]}. Return only the translation, no explanation.${targetLang === 'en' ? ' Translate culinary terms by meaning, not word by word (for example "a la romana" is "battered", "a la plancha" is "grilled"), and keep well-known Spanish or Catalan dish names such as paella, fideuà or crema catalana.' : ''}\n\nText: ${JSON.stringify(text)}`;
   return [{
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: { maxOutputTokens: 256, thinkingConfig: thinkingConfig(model) }
