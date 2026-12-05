@@ -82,6 +82,7 @@ window.FIESTAS = {
         { es: 'Tabla de embutidos ibéricos y quesos artesanos', plate: true },
         { es: 'Croquetas caseras variadas (setas, cochinillo y chipirones)', perPerson: 2 },
         { es: 'Gambas al ajillo con guindilla', plate: true },
+        { es: 'Alcachofas rebozadas con salsa romesco', plate: true },
         { es: 'Pan de coca con tomate y aceite de oliva virgen extra', perPerson: 2 }
       ] },
       menu: {

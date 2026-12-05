@@ -139,3 +139,4 @@
 - 2026-12-01: se activa el punto de la carne para `entr6` (Reyes); el aviso del pedido dice "entrecot" en lugar de "chuletón".
 - 2026-12-01: Reyes – los calamares rellenos (`cala6`) pasan a `sepi6` Sepia a la plancha con corazón de alcachofa confitada (el mismo de Navidad, entero) y espárragos trigueros: gusta a la clientela mayor y evita dos platos "rellenos".
 - Sepia de Reyes: entera (una por persona, aprox. 250–300 g limpia), con cortes en el lomo, sin ajo y perejil.
+- 2026-12-05: Año Nuevo – se añade a la pica "Alcachofas rebozadas con salsa romesco" (por plato); la ensalada de queso de cabra se queda.
