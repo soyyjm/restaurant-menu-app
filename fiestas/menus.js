@@ -82,7 +82,6 @@ window.FIESTAS = {
         { es: 'Tabla de embutidos ibéricos y quesos artesanos', plate: true },
         { es: 'Croquetas caseras variadas (setas, cochinillo y chipirones)', perPerson: 2 },
         { es: 'Gambas al ajillo con guindilla', plate: true },
-        { es: 'Alcachofas rebozadas con salsa romesco', plate: true },
         { es: 'Pan de coca con tomate y aceite de oliva virgen extra', perPerson: 2 }
       ] },
       menu: {
@@ -111,7 +110,8 @@ window.FIESTAS = {
       deadline: '2027-01-02', theme: 'reyes',
       pica: { key: 'pica6b', items: [
         { es: 'Ensaladilla rusa casera', plate: true },
-        { es: 'Croquetas caseras de torreznos', perPerson: 2 }
+        { es: 'Croquetas caseras de torreznos', perPerson: 2 },
+        { es: 'Alcachofas rebozadas con salsa romesco', plate: true }
       ] },
       menu: {
         primero: [
