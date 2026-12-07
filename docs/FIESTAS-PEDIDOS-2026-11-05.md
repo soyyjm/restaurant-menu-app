@@ -141,3 +141,4 @@
 - Sepia de Reyes: entera (una por persona, aprox. 250–300 g limpia), con cortes en el lomo, sin ajo y perejil.
 - 2026-12-05: Reyes – se añade a la pica "Alcachofas rebozadas con salsa romesco" (por plato). (Un primer intento lo puso por error en Año Nuevo; revertido.)
 - 2026-12-07: Año Nuevo – el canelón de rabo de toro (`toro1`) se parecía demasiado a la carrillera; pasa a `polf1` Canelón XXL de pollo de corral con foie y trufa, gratinado con bechamel (proveedor, ref. AC310069, 180 g, caja de 18, 2,50 €/u; 1 por persona). Pendiente la ficha técnica para confirmar alérgenos.
+- 2026-12-07: raciones unificadas: langostinos 1/persona; corazón de alcachofa 2/plato; vieiras del senyoret 2/ración; mini berenjenas 1/persona; zamburiñas gratinadas 3/plato; gambas rojas de la paella del señorito 2/ración; trufa de chocolate 3/ración; croquetas 1/persona (Año Nuevo y Reyes, `perPerson: 1`); paella de marisco de Reyes 1 cigala/ración.
