@@ -123,7 +123,7 @@ window.FIESTAS = {
         segundo: [
           { key: 'entr6', es: 'Entrecot de lomo alto a la brasa (aprox. 250 g) con patatas fritas caseras y pimientos del Padrón', punto: true },
           { key: 'sepi6', es: 'Sepia a la plancha con corazón de alcachofa confitada y espárragos trigueros' },
-          { key: 'pael6', es: 'Paella de marisco con cigalas' },
+          { key: 'pael6', es: 'Paella de marisco con cigala' },
           { key: 'pfar6', es: 'Pollo de payés farcit con castañas, ciruelas y piñones' }
         ],
         postre: [
