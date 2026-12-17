@@ -52,16 +52,16 @@ window.bindDailyPhoto = function bindDailyPhoto(editor) {
     $('photoPick').hidden = true;
     $('photoStatus').textContent = 'Preparando la foto…';
     try {
-      const photo = await compress(file);
+      const {photo,lines} = await compress(file);
       if (!valid(d)) return;
       $('photoImage').src = URL.createObjectURL(photo);
       $('photoOriginal').hidden = false;
       $('photoStatus').textContent = 'Leyendo platos, tachaduras y traducciones…';
-      const result = await callGeminiProxy({ photo });
+      const result = await callGeminiProxy({ photo, lines });
       if (!valid(d)) return;
       if (!result.rows?.length) throw Error(result.error || 'No se han encontrado platos.');
       d.entries = P.catalogue(state().library, state().menuHistory, d.date);
-      d.rows = P.prepare(result.rows, d.entries, d.aliases);
+      d.rows = P.prepare(P.checkStrikes(result.rows, lines), d.entries, d.aliases);
       $('photoStatus').textContent = '';
       $('photoExisting').hidden = !menuDishCount();
       $('photoActions').hidden = $('photoReview').hidden = false;
@@ -89,9 +89,15 @@ window.bindDailyPhoto = function bindDailyPhoto(editor) {
       ctx.fillStyle = 'white';
       ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.drawImage(img, 0,0,canvas.width,canvas.height);
+      const preview = document.createElement('canvas');
+      preview.width = 720;
+      preview.height = Math.min(1280, Math.round(720*canvas.height/canvas.width));
+      const small = preview.getContext('2d');
+      small.drawImage(canvas,0,0,preview.width,preview.height);
+      const lines = P.strikeLines(small.getImageData(0,0,preview.width,preview.height));
       for (const quality of [.91,.8,.67]) {
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-        if (blob?.size && blob.size <= 4*1024*1024) return blob;
+        if (blob?.size && blob.size <= 4*1024*1024) return {photo:blob, lines};
       }
       throw Error('Prueba con una foto más pequeña.');
     } finally { URL.revokeObjectURL(img.src); }
@@ -129,7 +135,7 @@ window.bindDailyPhoto = function bindDailyPhoto(editor) {
     const original = r.original;
     return `<article class="photo-row ${r.selected?'':'excluded'}" data-photo-row="${i}">
       <div class="photo-row-head">
-        <label><input type="checkbox" data-field="selected" ${r.selected?'checked':''}> ${r.selected?'Incluir':original.crossed?'Tachado · recuperar':'Volver a incluir'}</label>
+        <label><input type="checkbox" data-field="selected" ${r.selected?'checked':''}> ${r.selected?'Incluir':original.possibleStrike?'Posible tachado · recuperar':original.crossed?'Tachado · recuperar':'Volver a incluir'}</label>
         ${original.es ? '<button class="photo-link" data-action="line">Ver manuscrito</button>' : ''}
         ${r.selected ? `<select data-field="category" aria-label="Categoría">${P.categories.map(c => `<option value="${c}" ${c===r.category?'selected':''}>${titles[c]}</option>`).join('')}</select>` : ''}
       </div>
@@ -164,9 +170,12 @@ window.bindDailyPhoto = function bindDailyPhoto(editor) {
     const counts = P.categories.map(c=>selected.filter(r=>r.category===c).length);
     const unusual = counts[0]!==5 || counts[1]!==6 || !counts[2];
     const excluded = rows.length-selected.length;
+    const matched = selected.filter(r=>r.hit).length;
+    const suggestions = selected.filter(r=>!r.hit && r.options.length).length;
     $('photoCounts').classList.toggle('warn', unusual);
     $('photoCounts').textContent = `${counts[0]} primeros · ${counts[1]} segundos · ${counts[2]} postres · ${excluded} ${excluded===1?"excluido":"excluidos"}` +
-      (unusual ? ' · Comprueba si falta algún plato.' : '');
+      (unusual ? ' · Comprueba si falta algún plato.' : '') +
+      `\nCon coincidencia: ${matched} · Con sugerencias: ${suggestions} · Sin coincidencia: ${selected.length-matched-suggestions}`;
     let pending = 0;
     for (const el of list.querySelectorAll('[data-photo-row]')) {
       const r = rows[el.dataset.photoRow];
@@ -177,7 +186,8 @@ window.bindDailyPhoto = function bindDailyPhoto(editor) {
       const note = el.querySelector('.photo-note');
       const reasons = P.reasons(r);
       const extra = r.price ? '+'+r.price+' €' : 'sin extra';
-      note.textContent = [r.label, r.special ? 'Posición habitual de suplemento' : '',
+      const source = r.hit && r.es !== r.original.es ? 'Foto «'+r.original.es+'»' : '';
+      note.textContent = [r.label, source, r.special ? 'Posición habitual de suplemento' : '',
         issue ? reasons.join(' · ') : r.checked ? 'Revisado' : '', issue !== 'Revisar' ? issue : ''].filter(Boolean).join(' · ');
       const button = el.querySelector('[data-action=check]');
       button.hidden = !reasons.length || r.checked;

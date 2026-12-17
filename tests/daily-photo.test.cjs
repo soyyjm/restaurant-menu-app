@@ -93,3 +93,78 @@ test('history can supply a missing price but conflicting amounts require review'
   assert.equal(P.dish(photo).spanish,'Lacón (+4,00 €)');
   for (const value of ['0','-1','1.554','abc']) { photo.price=value; assert.ok(P.issue(photo)); }
 });
+
+test('kitchen spellings, plurals and short service wording keep the exact library spelling', () => {
+  const menu = index([
+    dish('Pudin','postre'), dish('Pudín de pistacho','postre'), dish('Helado vainilla','postre'),
+    dish('Paella del señorito','segundo'), dish('Paella de mariscos al momento','segundo'),
+    dish('Bacalao a la muselina de ajos con patatas panaderas (+4.00€)','segundo'),
+    dish('Crema de calabaza con picatostes y cebolla frita'),
+    dish('Pollo con patatas fritas y alioli')
+  ]);
+  for(const [category, es, expected] of [
+    ['postre','Pudding','Pudin'], ['postre','Pudín','Pudin'], ['postre','Helado de vainilla','Helado vainilla'],
+    ['segundo','Paella de marisco','Paella de mariscos al momento'],
+    ['segundo','Bacalao a la muselina de ajo y patatas panadera','Bacalao a la muselina de ajos con patatas panaderas'],
+    ['primer','Crema de calabaza c/ crutones y cebolla frita','Crema de calabaza con picatostes y cebolla frita'],
+    ['primer','Pollo con allioli y patata frita','Pollo con patatas fritas y alioli']
+  ]) {
+    const [r]=P.prepare([read(es,category)],menu);
+    assert.equal(r.hit?.es,expected);
+    assert.equal(r.original.es,es);
+    assert.equal(r.ca,'Biblioteca');
+  }
+  assert.equal(P.prepare([read('Pudding de chocolate','postre')],menu)[0].hit,null);
+  assert.equal(P.prepare([read('Paella de verduras','segundo')],menu)[0].hit,null);
+  assert.equal(P.prepare([read('Pollo s/ patatas fritas y alioli')],menu)[0].hit,null);
+});
+
+test('fixed supplements require matching words, a repeated slot, one rate and confirmation', () => {
+  const dessert=dish('Coulant de chocolate (+ 2.00€)','postre');
+  const steak=dish('Entrecot de ternera a la parrilla con su guarnición (+5.00€)','segundo');
+  const fish=dish('Bacalao con patatas (+4 €)','segundo');
+  const day={postre:[dessert],segundo:[steak,fish]};
+  const past={'2026-12-10':day,'2026-12-11':day};
+  const items=index([dessert,steak,fish],past);
+  const input=[read('Entrecot de ternera','segundo'),read('Bacalao con patatas','segundo'),read('Coulant','postre')];
+  const rows=P.prepare(input,items);
+  assert.deepEqual(rows.map(x=>x.price),['5,00','4,00','2,00']);
+  assert.ok(rows.every(P.issue));
+  assert.equal(rows[0].label,'Suplemento habitual');
+  assert.equal(P.prepare([read('Entrecot de Girona','segundo')],items)[0].hit,null);
+  assert.equal(P.prepare([read('Coulant de limón','postre')],items)[0].hit,null);
+  assert.equal(P.prepare([input[2],read('Flan','postre')],items)[0].hit,null);
+  assert.equal(P.prepare([input[2]],index([dessert]))[0].hit,null);
+  const costly=dish('Coulant de chocolate (+4 €)','postre');
+  assert.equal(P.prepare([input[2]],index([dessert,costly],past))[0].hit,null);
+  const other=dish('Coulant de pistacho (+2 €)','postre');
+  assert.equal(P.prepare([input[2]],index([dessert,other],past))[0].hit,null);
+});
+
+test('stroke detector distinguishes a long line through letters from a word correction or separator',()=>{
+  const width=720,height=300,data=new Uint8ClampedArray(width*height*4).fill(255);
+  const pen=(x,y)=>data.fill(20,4*(width*y+x),4*(width*y+x+1));
+  for(let x=45;x<410;x++) {
+    pen(x,40);
+    if(x<170) pen(x,100);
+    pen(x,180+Math.round(x/25));
+    if(x%6===0) for(let j=-10;j<=10;j++) { pen(x,100+j); pen(x,180+Math.round(x/25)+j); }
+  }
+  const lines=P.strikeLines({data,width,height});
+  assert.equal(lines.length,1);
+  assert.ok(Math.abs(lines[0]-625)<12);
+});
+
+test('only exclude a likely visual strike in an overfull section, and allow recovery',()=>{
+  const mains=Array.from({length:7},(_,i)=>read('Plato '+i,'segundo',{top:320+i*50,bottom:360+i*50}));
+  const plain=structuredClone(mains);
+  assert.ok(P.checkStrikes(plain,[]).every(x=>!x.crossed));
+  assert.ok(P.checkStrikes(plain.slice(0,6),[540]).every(x=>!x.crossed));
+  plain[4].mark='correction';
+  assert.ok(P.checkStrikes(plain,[540]).every(x=>!x.crossed));
+  const rows=P.prepare(P.checkStrikes(mains,[540]),[]);
+  assert.deepEqual(rows.filter(x=>!x.selected).map(x=>x.es),['Plato 4']);
+  assert.deepEqual(rows.filter(x=>x.special).map(x=>x.es),['Plato 5','Plato 6']);
+  rows[4].selected=true;
+  assert.ok(P.issue(rows[4]));
+});

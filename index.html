@@ -3549,7 +3549,7 @@ function parseGeminiTranslation(raw) {
 
 // Returns text, menu, prep or photo rows with the model, or an error. The function
 // checks the token and keeps the Gemini key server-side.
-async function callGeminiProxy({ pdf, photo, ...payload }) {
+async function callGeminiProxy({ pdf, photo, lines = [], ...payload }) {
   if (!supabase || !currentUser) return { error: 'sin sesión (inicia sesión en Ajustes)' };
   const generation = authGeneration;
   try {
@@ -3559,7 +3559,7 @@ async function callGeminiProxy({ pdf, photo, ...payload }) {
     const res = await fetch('/api/gemini', {
       method: 'POST',
       headers: { 'Content-Type': photo ? 'image/jpeg' : pdf ? 'application/pdf' : 'application/json',
-        ...(photo ? { 'X-Menu-Model': getGeminiModel() } : {}), Authorization: `Bearer ${token}` },
+        ...(photo ? { 'X-Menu-Model': getGeminiModel(), 'X-Menu-Lines': lines.slice(0,8).join(',') } : {}), Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(photo ? 55000 : 45000),
       body: photo || pdf || JSON.stringify({ ...payload, model: getGeminiModel() })
     });

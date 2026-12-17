@@ -17,6 +17,7 @@
 #photoBody { padding:16px 20px; overflow:auto; overscroll-behavior:contain }
 #photoPick .photo-tools { margin-top:16px; justify-content:flex-start }
 #photoStatus:not(:empty), #photoOriginal, #photoCounts, #photoExisting { margin:8px 0; padding:10px; background:var(--paper-warm); border-radius:8px }
+#photoCounts { white-space:pre-line }
 #photoDialog summary { cursor:pointer; font-weight:600 }
 #photoDialog img, #photoDialog canvas { width:100%; display:block; margin-top:8px }
 #photoDialog .photo-line { overflow:auto }

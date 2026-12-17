@@ -160,7 +160,7 @@ function photoReq(body=jpeg, auth=true) {
     ...(auth ? {Authorization:'Bearer fixture'} : {})
   }});
 }
-const photoRow = {category:'primer',es:'Crema',ca:'Crema',en:'Soup',crossed:false,uncertain:true,supplement:null,top:50,bottom:120};
+const photoRow = {category:'primer',es:'Crema',ca:'Crema',en:'Soup',mark:'clear',uncertain:true,supplement:null,top:50,bottom:120};
 function photoReply(rows,finishReason='STOP') {
   geminiReply = () => ({ status:200, body:{candidates:[{finishReason,content:{parts:[{text:JSON.stringify({rows})}]}}]} });
 }
@@ -176,7 +176,7 @@ test('photo: use configured model and a fixed schema, return only review fields'
   photoReply([{...photoRow,other:'ignored'}]);
   const response=await handler(photoReq());
   assert.equal(response.status,200);
-  assert.deepEqual((await response.json()).rows,[photoRow]);
+  assert.deepEqual((await response.json()).rows,[{...photoRow,crossed:false}]);
   const {url,init}=calls.at(-1), body=JSON.parse(init.body);
   assert.match(url,/gemini-3.8-flash/);
   assert.deepEqual(body.contents[0].parts[0].inlineData,{mimeType:'image/jpeg',data:jpeg.toString('base64')});
@@ -189,8 +189,20 @@ test('photo: refuse partial, empty, unbounded and invalid extractions',async()=>
   assert.equal((await handler(photoReq())).status,502);
   photoReply([]);
   assert.equal((await handler(photoReq())).status,422);
-  for(const rows of [Array(51).fill(photoRow), ...[{category:'otro'},{es:'Crema +4 €'},{crossed:'false'},{supplement:-1},{supplement:1.123}].map(x=>[{...photoRow,...x}])]) {
+  for(const rows of [Array(51).fill(photoRow), ...[{category:'otro'},{es:'Crema +4 €'},{mark:'invalid'},{supplement:-1},{supplement:1.123}].map(x=>[{...photoRow,...x}])]) {
     photoReply(rows);
     assert.equal((await handler(photoReq())).status,502);
   }
+});
+
+test('photo: distinguish whole cancellations from corrections and restrict geometric hints to coordinates',async()=>{
+  photoReply(['clear','strike','possible','correction'].map(mark=>({...photoRow,mark,uncertain:false})));
+  const request=photoReq();
+  request.headers.set('X-Menu-Lines','534,untrusted text,-1,1001,16.3');
+  const {rows}=await (await handler(request)).json();
+  assert.deepEqual(rows.map(r=>r.crossed),[false,true,true,false]);
+  assert.ok(rows[2].possibleStrike && rows[3].uncertain);
+  const prompt=JSON.parse(calls.at(-1).init.body).systemInstruction.parts[0].text;
+  assert.match(prompt,/y = 534 /);
+  assert.doesNotMatch(prompt,/untrusted text|1001|16\.3/);
 });

@@ -9,15 +9,34 @@
   const name = text => strip(text).toLowerCase().normalize('NFD').replace(/\u0301/g, '')
     .normalize('NFC').replace(/[.,;:()\s]+/g, ' ').trim();
   const key = (cat, text) => cat + ':' + name(text);
-  const words = text => new Set(name(text).split(' ').filter(w => w && !/^(a|de|del|con|el|la|los|las|y|e|al)$/.test(w)));
+  // Keep the original Spanish/price as the storage key. Only fold variants for lookup.
+  const spellings = new Map([
+    ['pudding','pudin'], ['puding','pudin'], ['puddin','pudin'], ['budin','pudin'],
+    ['allioli','alioli'], ['crutones','picatoste'], ['croutons','picatoste'],
+    ['crouton','picatoste'], ['cruton','picatoste'], ['picatostes','picatoste'],
+    ['entrecote','entrecot'], ['coulan','coulant']
+  ]);
+  const qualifiers = /\b(sin|no|ni|o|excepto|menos|aparte|solo|extra|doble|libre)\b/;
+  function normal(text) {
+    return name(strip(text).replace(/\bc\s*\/\s*/gi,' con ').replace(/\bs\s*\/\s*/gi,' sin '))
+      .replace(/\s+al momento$/, '').replace(/^helado de /,'helado ')
+      .split(' ').map(w => {
+        if (spellings.has(w)) return spellings.get(w);
+        // Regular Spanish plurals, preserving words such as arroz, chips, anís and couscous.
+        if (/^[a-zñü]{2,}[ao]s$/.test(w) && !/^(ambos|carlos|caos|couscous|hummus)$/.test(w)) return w.slice(0,-1);
+        return w;
+      }).join(' ');
+  }
+  const words = text => new Set(normal(text).split(' ').filter(w => w && !/^(a|de|del|con|el|la|los|las|y|e|al)$/.test(w)));
+  const linked = value => value.replace(/\s+(?:con|y|e)\s+/g,' + ');
   // Only commute complete items in a list. Keep the main preparation and phrases like "sin sal" intact.
   function ingredients(text) {
     const clean = strip(text).toLowerCase();
-    if (/\b(sin|no|ni|o|excepto|menos|aparte)\b/.test(clean)) return '';
+    if (qualifiers.test(normal(clean))) return '';
     const parts = clean.split(/\s+con\s+/);
     if (parts.length > 2) return '';
-    const sides = parts.pop().split(/\s*[,;]\s*|\s+(?:y|e)\s+/).map(name).filter(Boolean);
-    return sides.length > 1 ? name(parts[0]) + '|' + sides.sort().join('|') : '';
+    const sides = parts.pop().split(/\s*[,;]\s*|\s+(?:y|e)\s+/).map(normal).filter(Boolean);
+    return sides.length > 1 ? normal(parts[0]) + '|' + sides.sort().join('|') : '';
   }
   function catalogue(library, history, date) {
     const entries = new Map();
@@ -26,7 +45,7 @@
       const id = key(cat, d.spanish);
       if (!entries.has(id)) entries.set(id, {
         id, cat, es: strip(d.spanish), ca: strip(d.catalan), en: strip(d.english), source,
-        signature: ingredients(d.spanish), tokens: words(d.spanish), prices: new Set(), past: new Set(),
+        form: normal(d.spanish), signature: ingredients(d.spanish), tokens: words(d.spanish), prices: new Set(), past: new Set(),
         suffix: d.spanish.match(suffix)?.[0], positions: [0,0,0]
       });
       const hit = entries.get(id);
@@ -54,7 +73,9 @@
   function match(row, entries, aliases, position, typing = false) {
     const source = key(row.category, row.es);
     const remembered = aliases.find(a => a.from === source);
-    const signature = ingredients(row.es), tokens = words(row.es);
+    const form = normal(row.es), signature = ingredients(row.es), tokens = words(row.es);
+    const fixedSlot = !typing && position > 0 && position <= tail[row.category];
+    const canExpand = fixedSlot && form.length >= 4 && !qualifiers.test(form);
     const ranked = [];
     for (const d of entries) {
       if (d.cat !== row.category) continue;
@@ -62,21 +83,29 @@
       const same = d.id === source;
       const learned = d.id === remembered?.to;
       const reordered = !!signature && signature === d.signature;
-      const prefix = typing && name(row.es).length >= 2 && d.id.includes(name(row.es));
-      const score = learned ? 5 : same ? 4 : reordered ? 3 : prefix ? 2 :
-        (2 * overlap / (tokens.size + d.tokens.size || 1));
+      const sameForm = form && form === d.form;
+      const sameList = !!form && !qualifiers.test(form) && linked(form) === linked(d.form) && tokens.size >= 3;
+      const prefix = typing && form.length >= 2 && d.form.includes(form);
+      const expansion = canExpand && d.form.startsWith(form+' ') && !qualifiers.test(d.form);
       const times = d.positions[position] || 0;
+      const repeats = fixedSlot ? d.positions.slice(1).reduce((a,b)=>a+b,0) : 0;
+      const score = learned ? 6 : same ? 5 : sameForm ? 4.5 : sameList ? 4 : reordered ? 3.5 :
+        expansion ? 2.5 : prefix ? 2 : 2 * overlap / (tokens.size + d.tokens.size || 1);
       if (score >= .35 || overlap && overlap === tokens.size || (!typing && times >= 2)) {
-        ranked.push({ d, score, times, learned, reordered });
+        ranked.push({ d, score, times, repeats, learned, reordered, expansion });
       }
     }
-    ranked.sort((a,b) => b.score - a.score || b.times - a.times);
-    const top = ranked[0];
-    const auto = top && top.score >= 3 && top.score !== ranked[1]?.score;
-    return {
-      options: ranked.slice(0, 4), hit: auto ? top.d : null,
-      label: !auto ? 'Foto' : top.learned ? 'Aprendido' : top.score === 3 ? 'Mismos ingredientes' : top.d.source
-    };
+    ranked.sort((a,b) => b.score - a.score || b.times - a.times || b.repeats - a.repeats);
+    const top = ranked[0], second = ranked[1];
+    // A recurring position alone never identifies the dish. Require the complete
+    // short name, a stable rate and no competing expansion, even at the same price.
+    const fixed = top?.expansion && top.score === 2.5 && top.d.source === 'Biblioteca' &&
+      top.repeats >= 2 && top.d.prices.size === 1 && !top.d.prices.has('') &&
+      !ranked.slice(1).some(x => x.expansion);
+    const auto = top && ((top.score >= 3 && top.score !== second?.score) || fixed);
+    const label = !auto ? 'Foto' : top.learned ? 'Aprendido' : fixed ? 'Suplemento habitual' :
+      top.score === 3.5 ? 'Mismos ingredientes' : top.score < 5 ? top.d.source+' · Variante' : top.d.source;
+    return {options: ranked.slice(0, 4), hit: auto ? top.d : null, label};
   }
 
   function choose(r, hit, label) {
@@ -104,6 +133,61 @@
     }
   }
 
+  // Independent visual check for a long pen stroke through the dish name.
+  // Work on a small RGBA preview. A short correction or an underline is not enough.
+  function strikeLines({data, width:w, height:h}) {
+    const gray = new Uint8Array(w*h), ink = new Uint8Array(w*h);
+    for (let i=0; i<gray.length; i++) gray[i] = (data[i*4]+2*data[i*4+1]+data[i*4+2]) >> 2;
+    for (let i=5*w; i<gray.length-5*w; i++) {
+      if (Math.max(gray[i-5*w],gray[i+5*w],gray[i-5*w+3],gray[i+5*w-3])-gray[i] > 28) ink[i]=1;
+    }
+    const start=Math.round(w*.07), length=Math.round(w*.37);
+    const lines=[];
+    // Sample a range of slopes across the left part of the sheet, where names begin.
+    for (let rise=-32; rise<=32; rise+=2) {
+      for (let y=10+Math.max(0,-rise); y<h-10-Math.max(0,rise); y++) {
+        let hits=0, above=0, below=0;
+        for (let x=0; x<length; x++) {
+          const i=(y+Math.round(x*rise/length))*w+start+x;
+          if (ink[i] || ink[i-w] || ink[i+w] || ink[i-2*w] || ink[i+2*w]) hits++;
+          if (x+1-hits > length*.08) break;
+          if (ink[i-6*w] || ink[i-7*w]) above++;
+          if (ink[i+6*w] || ink[i+7*w]) below++;
+        }
+        if (hits/length >= .92 && Math.min(above,below)/length >= .07) {
+          const at = Math.round(1000*(y+rise/2)/h);
+          if (!lines.some(line=>Math.abs(line-at)<12)) lines.push(at);
+        }
+      }
+    }
+    return lines;
+  }
+
+  function checkStrikes(rows, lines) {
+    for (const at of lines) {
+      // For a wrapped dish the stroke runs through its first line, not its middle.
+      const near=rows.filter(r=>r.top != null && r.top <= at && r.bottom >= at)
+        .map(row=>({row, distance:Math.abs(row.top+Math.min(22,(row.bottom-row.top)/2)-at)}))
+        .sort((a,b)=>a.distance-b.distance);
+      const best=near[0];
+      if (!best || best.distance>24 || best.row.crossed || best.row.mark==='correction') continue;
+      if (near[1] && near[1].distance-best.distance<6) {
+        for (const {row} of near) row.uncertain=true;
+        continue;
+      }
+      const r=best.row;
+      const expected={primer:5,segundo:6}[r.category];
+      const extra=rows.filter(x=>x.category===r.category && !x.crossed).length>expected;
+      // Do not suppress a dish from a count alone. Mark uncertain exclusions as recoverable.
+      if (extra && (r.uncertain || best.distance<=12)) {
+        r.crossed=true;
+        r.possibleStrike=true;
+      }
+      r.uncertain=true;
+    }
+    return rows;
+  }
+
   function prepare(originals, entries, aliases = []) {
     const rows = originals.map(original => ({ original, selected: !original.crossed, category: original.category }));
     positions(rows);
@@ -119,6 +203,7 @@
     const notes = [];
     if (r.original.crossed) notes.push('Tachado');
     if (!r.selected) return notes;
+    if (r.label === 'Suplemento habitual') notes.push('Nombre abreviado');
     if (r.original.uncertain || r.original.es.includes('?')) notes.push('Lectura dudosa');
     if (!r.hit && r.options.length) notes.push('Posible coincidencia');
     if (r.priceConflict) notes.push('Precios distintos');
@@ -153,7 +238,7 @@
     return next.slice(0, 300);
   }
 
-  const api = { categories, key, catalogue, match, prepare, choose, positions, reasons, issue, dish, learn };
+  const api = { strikeLines, checkStrikes, categories, key, catalogue, match, prepare, choose, positions, reasons, issue, dish, learn };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DailyPhoto = api;
 })(globalThis);
