@@ -2306,6 +2306,7 @@ kbd {
 .preview-cols .menu-preview-frame .ps-hours, .preview-cols .menu-preview-frame .pt-section--postre { grid-column: 1 / -1; }
 .preview-only.preview-scroll .preview-body { overflow: visible; }
 </style>
+<link rel="stylesheet" href="daily-photo.css">
 </head>
 <body>
 
@@ -2342,7 +2343,13 @@ kbd {
 
     <!-- QUICK INPUT -->
     <div class="quick-input-section">
-      <h2>Añadir plato</h2>
+      <div class="photo-entry">
+        <h2>Añadir plato</h2>
+        <button type="button" class="btn btn-olive" id="photoOpen">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 1v12q0 1-1 1H3q-1 0-1-1V7q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
+          Menú desde foto
+        </button>
+      </div>
       <div class="input-row">
         <div class="field autocomplete-wrapper">
           <label for="inputEs">Español</label>
@@ -2686,12 +2693,50 @@ kbd {
   </div>
 </div>
 
+<dialog id="photoDialog" aria-labelledby="photoTitle">
+  <header>
+    <div><h2 id="photoTitle">Menú desde foto</h2><strong id="photoDate"></strong></div>
+    <button class="btn btn-secondary" id="photoCancel">Cancelar</button>
+  </header>
+  <div id="photoBody">
+    <section id="photoPick">
+      <p>Encuadra toda la hoja, con buena luz y sin sombras. La foto se enviará a Gemini para leer el menú. Podrás revisarlo antes de guardar.</p>
+      <div class="photo-tools">
+        <button class="btn btn-olive" id="photoCamera">Hacer foto</button>
+        <button class="btn btn-secondary" id="photoBrowse">Elegir imagen</button>
+        <input hidden type="file" id="photoCapture" accept="image/*" capture="environment">
+        <input hidden type="file" id="photoFile" accept="image/*">
+      </div>
+    </section>
+    <p id="photoStatus" role="status"></p>
+    <details id="photoOriginal" hidden><summary>Ver foto completa</summary><img id="photoImage" alt="Hoja original del menú"></details>
+    <section id="photoReview" hidden>
+      <p id="photoCounts"></p>
+      <label id="photoExisting" hidden>Ya hay platos en esta fecha
+        <select id="photoMode"><option value="merge">Añadir sin repetir</option><option value="replace">Reemplazar el menú</option></select>
+      </label>
+      <div id="photoList"></div>
+      <label class="photo-save"><input type="checkbox" id="photoLibrary" checked> Guardar también los platos nuevos en la biblioteca</label>
+      <p>Al confirmar, se recordarán las equivalencias de nombres para próximas fotos. Deshacer solo restaura el menú del día. La foto no se guarda en el menú.</p>
+    </section>
+  </div>
+  <footer id="photoActions" hidden>
+    <p role="alert" id="photoAlert"></p>
+    <div class="photo-tools">
+      <button class="btn btn-secondary" id="photoPending"></button>
+      <button class="btn btn-primary" id="photoApply">Crear menú</button>
+    </div>
+  </footer>
+</dialog>
+
 <!-- TOAST CONTAINER -->
 <div class="toast-container" id="toastContainer" aria-live="polite" role="status"></div>
 
 <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <script src="menu-workflows.js"></script>
 <script src="prep-list.js"></script>
+<script src="daily-photo.js"></script>
+<script src="daily-photo-ui.js"></script>
 <script>
 // ============================================================
 // MENÚ DEL DÍA v2.0 — Streamlined Daily Workflow
@@ -2929,6 +2974,7 @@ async function init() {
       const nextUser = session?.user || null;
       if ((currentUser?.id || null) === (nextUser?.id || null)) return;
       const generation = ++authGeneration;
+      if ($('photoDialog').open) $('photoDialog').close();
       setTimeout(async () => {
         await syncPromise;
         if (generation !== authGeneration) return;
@@ -3501,9 +3547,9 @@ function parseGeminiTranslation(raw) {
   return null;
 }
 
-// Returns { text, model }, { menu, model }, or { error }. Needs a Supabase session: the function
+// Returns text, menu, prep or photo rows with the model, or an error. The function
 // checks the token and keeps the Gemini key server-side.
-async function callGeminiProxy({ pdf, ...payload }) {
+async function callGeminiProxy({ pdf, photo, ...payload }) {
   if (!supabase || !currentUser) return { error: 'sin sesión (inicia sesión en Ajustes)' };
   const generation = authGeneration;
   try {
@@ -3512,11 +3558,13 @@ async function callGeminiProxy({ pdf, ...payload }) {
     if (!token || generation !== authGeneration) return { error: 'sin sesión (inicia sesión en Ajustes)' };
     const res = await fetch('/api/gemini', {
       method: 'POST',
-      headers: { 'Content-Type': pdf ? 'application/pdf' : 'application/json', Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(45000),
-      body: pdf || JSON.stringify({ ...payload, model: getGeminiModel() })
+      headers: { 'Content-Type': photo ? 'image/jpeg' : pdf ? 'application/pdf' : 'application/json',
+        ...(photo ? { 'X-Menu-Model': getGeminiModel() } : {}), Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(photo ? 55000 : 45000),
+      body: photo || pdf || JSON.stringify({ ...payload, model: getGeminiModel() })
     });
     const data = await res.json().catch(() => ({}));
+    if (res.ok && photo && Array.isArray(data.rows)) return { rows: data.rows, model: data.model };
     if (res.ok && pdf && data.menu) return { menu: data.menu, model: data.model };
     if (res.ok && data.prep) return { prep: data.prep, model: data.model };
     if (res.ok && data.text) return { text: data.text, model: data.model };
@@ -4079,6 +4127,51 @@ async function toggleFavorite(id) {
   renderLibrary();
   await saveSettings();
 }
+function applyDailyPhoto(d) {
+  const P = DailyPhoto;
+  if (d.date !== $('menuDate').value || d.rows.some(P.issue)) return 'Revisa la fecha y los platos pendientes.';
+  const replace = menuDishCount() && $('photoMode').value === 'replace';
+  const next = replace ? unpackMenu({}) : MenuWorkflows.clone(todayMenu);
+  const added = [], accepted = [], keys = new Set();
+  const ids = new Set([...library,...Object.values(todayMenu).flat()].map(dish=>dish.id));
+  const uniqueId = () => { let id=uid(); while (ids.has(id)) id++; ids.add(id); return id; };
+  let skipped = 0;
+  for (const r of d.rows.filter(r=>r.selected)) {
+    const dish = P.dish(r), cat = dish.category, key = P.key(cat,dish.spanish);
+    if (keys.has(key)) return 'Plato repetido en la foto. Revisa «'+r.es+'».';
+    keys.add(key);
+    if (next[cat].some(x => P.key(cat,x.spanish) === key)) { skipped++; continue; }
+    next[cat].push({...dish, id:uniqueId()});
+    accepted.push(r);
+    if ($('photoLibrary').checked && !library.some(x=>P.key(x.category,x.spanish)===key)) {
+      added.push({...dish, id:uniqueId(), created_at:new Date().toISOString()});
+    }
+  }
+  if (!accepted.length) return 'Los platos seleccionados ya están en este menú.';
+  if (replace && !confirm('¿Reemplazar todos los platos del '+d.date+'? Se conservará el precio del menú.')) return 'No se ha cambiado el menú.';
+  if (skipped && !confirm('Se conservarán '+skipped+' platos ya existentes con su precio actual. ¿Añadir los demás?')) return 'No se ha cambiado el menú.';
+
+  // Stage once. If storage is full, leave the editor intact and the draft open.
+  const before = { activeDate, todayMenu, library, dishPreferences, pendingSaves, menuHistory, menuMetadata, undoMenu, editRevision };
+  rememberUndo();
+  todayMenu = next;
+  library = [...added, ...library];
+  dishPreferences = {...dishPreferences, photoAliases:P.learn(d.aliases, accepted)};
+  pendingSaves = {...pendingSaves, menus:{...pendingSaves.menus}, settings:true, library:pendingSaves.library || !!added.length};
+  menuHistory = {...menuHistory};
+  menuMetadata = {...menuMetadata};
+  if (!stageMenu()) {
+    ({activeDate,todayMenu,library,dishPreferences,pendingSaves,menuHistory,menuMetadata,undoMenu,editRevision} = before);
+    $('btnUndo').disabled = !undoMenu;
+    return 'Sin espacio para guardar. La revisión sigue abierta.';
+  }
+  renderAll();
+  syncPending();
+  fillMenuEnglish();
+  if (added.length) fillEnglish(added);
+  toast(accepted.length+' platos añadidos al menú del '+d.date, 'success');
+}
+
 function renderBatch() {
   if (!$('batchText')) return;
   $('batchText').value = batchDraft.text;
@@ -4407,6 +4500,12 @@ function renderHistory() {
 // ==================== EVENTS ====================
 function bindEvents() {
   bindBatchEvents();
+  if (!PREVIEW_ONLY && window.DailyPhoto) window.bindDailyPhoto?.({
+    $, esc, toast, menuDateLabel, callGeminiProxy, translateText, summarizeGeminiError, menuDishCount,
+    state: () => ({ currentUser, activeDate, editingId, cacheOwner, authGeneration, todayMenu, library, menuHistory,
+      aliases: dishPreferences.photoAliases || [] }),
+    apply: applyDailyPhoto
+  });
   $('searchHistoryMonth').addEventListener('click',searchHistoryMonth);
   $('recentHistory').addEventListener('click',()=>{historyRequest++;historyFilter='';$('historySearchStatus').textContent='Últimas 60 fechas cargadas. Busca un mes para consultar otras.';renderHistory();});
   $('downloadCloudBackup').addEventListener('click',downloadCloudBackup);

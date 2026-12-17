@@ -1,0 +1,57 @@
+.photo-entry, #photoDialog header, .photo-tools, .photo-row-head, .photo-row-bottom, #photoExisting {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;
+}
+.photo-entry { margin-bottom:16px }
+.photo-entry h2 { margin:0 }
+#photoDialog {
+  margin:auto; width:min(820px, 96vw); max-width:none; max-height:92vh; max-height:92dvh;
+  background:var(--paper); color:var(--ink); border:none; border-radius:14px;
+  font:14px/1.45 var(--font-body); box-shadow:var(--shadow-lg);
+}
+#photoDialog[open] { display:flex; flex-direction:column }
+#photoDialog::backdrop { background:rgba(30,23,16,.55) }
+#photoDialog header, #photoActions { background:white; padding:14px 20px; border-bottom:1px solid var(--cream) }
+#photoDialog h2, #photoDialog h3 { font: bold 24px/1.15 var(--font-display) }
+#photoDialog h3 { font-size:21px; margin:22px 0 8px }
+#photoDate { color:var(--terracotta-dark); font-size:13px }
+#photoBody { padding:16px 20px; overflow:auto; overscroll-behavior:contain }
+#photoPick .photo-tools { margin-top:16px; justify-content:flex-start }
+#photoStatus:not(:empty), #photoOriginal, #photoCounts, #photoExisting { margin:8px 0; padding:10px; background:var(--paper-warm); border-radius:8px }
+#photoDialog summary { cursor:pointer; font-weight:600 }
+#photoDialog img, #photoDialog canvas { width:100%; display:block; margin-top:8px }
+#photoDialog .photo-line { overflow:auto }
+#photoDialog .photo-line canvas { cursor:zoom-in }
+#photoDialog .photo-line canvas.zoom { width:1250px; cursor:zoom-out }
+#photoDialog .photo-row { margin-bottom:9px; border:1px solid var(--cream); border-radius:10px; padding:12px; background:white }
+#photoDialog .photo-row.pending { border-left:4px solid var(--terracotta) }
+#photoDialog .photo-row.excluded { background:var(--paper-warm); color:var(--ink-faint) }
+#photoDialog .photo-row.excluded s { overflow-wrap:anywhere }
+#photoDialog .photo-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:8px 0 }
+#photoDialog textarea, #photoDialog select, #photoDialog input[type=text] {
+  display:block; min-width:0; width:100%; font:14px/1.35 var(--font-body); color:var(--ink);
+  padding:7px; background:white; border:1px solid #d5c9b9; border-radius:6px; resize:vertical;
+}
+#photoDialog textarea { min-height:46px; field-sizing:content }
+#photoDialog select { width:auto; max-width:100% }
+#photoDialog .photo-choice { width:100%; margin-top:8px }
+#photoDialog label { font-size:13px; font-weight:600 }
+#photoDialog input[type=checkbox] { width:17px; height:17px; vertical-align:middle; accent-color:var(--olive) }
+#photoDialog .photo-price { display:flex; align-items:center; gap:5px }
+#photoDialog .photo-price input { width:75px }
+#photoDialog .photo-note { color:var(--olive-dark); font-size:13px; overflow-wrap:anywhere }
+#photoDialog .pending .photo-note, #photoAlert, #photoCounts.warn { color:var(--terracotta-dark); font-weight:600 }
+#photoDialog .photo-link { font:600 13px var(--font-body); border:none; background:none; cursor:pointer; color:var(--blue-link); padding:6px 0 }
+#photoDialog .photo-save { display:block; margin:18px 0 6px }
+#photoActions { border-top:1px solid var(--cream) }
+#photoAlert:not(:empty) { margin-bottom:8px }
+#photoDialog button:disabled { opacity:.65; cursor:default }
+@media(max-width:600px) {
+  #photoDialog { width:100vw; max-height:100dvh; border-radius:0 }
+  #photoBody, #photoDialog header, #photoActions { padding:12px }
+  #photoDialog .photo-fields { grid-template-columns:1fr }
+  #photoDialog textarea, #photoDialog input[type=text], #photoDialog select { font-size:16px }
+  #photoDialog .btn, .photo-entry .btn { padding:10px; min-height:40px }
+  #photoActions { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+  #photoDialog .photo-row { padding:9px }
+}
+@media print { #photoDialog, #photoOpen { display:none !important } }

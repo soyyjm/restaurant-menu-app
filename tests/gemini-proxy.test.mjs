@@ -152,3 +152,45 @@ test('prep task: validates dishes, skips desserts and returns one entry per dish
   geminiReply = () => ({ status: 200, body: { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"dishes":[' }] } }] } });
   assert.equal((await handler(req({ task: 'prep', dishes: [{ course: 'primeros', name: 'Sopa' }] }))).status, 502);
 });
+
+const jpeg = Buffer.from([255,216,255,1,2,3,255,217]);
+function photoReq(body=jpeg, auth=true) {
+  return new Request('http://localhost/api/gemini',{method:'POST',body,headers:{
+    'Content-Type':'image/jpeg','X-Menu-Model':'gemini-3.8-flash',
+    ...(auth ? {Authorization:'Bearer fixture'} : {})
+  }});
+}
+const photoRow = {category:'primer',es:'Crema',ca:'Crema',en:'Soup',crossed:false,uncertain:true,supplement:null,top:50,bottom:120};
+function photoReply(rows,finishReason='STOP') {
+  geminiReply = () => ({ status:200, body:{candidates:[{finishReason,content:{parts:[{text:JSON.stringify({rows})}]}}]} });
+}
+
+test('photo: require authentication, JPEG framing and a maximum of 4 MiB',async()=>{
+  assert.equal((await handler(photoReq(jpeg,false))).status,401);
+  assert.equal((await handler(photoReq('fake'))).status,400);
+  assert.equal((await handler(photoReq(Buffer.alloc(4194305)))).status,413);
+  assert.ok(!calls.some(c=>c.url.includes('generativelanguage')));
+});
+
+test('photo: use configured model and a fixed schema, return only review fields',async()=>{
+  photoReply([{...photoRow,other:'ignored'}]);
+  const response=await handler(photoReq());
+  assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).rows,[photoRow]);
+  const {url,init}=calls.at(-1), body=JSON.parse(init.body);
+  assert.match(url,/gemini-3.8-flash/);
+  assert.deepEqual(body.contents[0].parts[0].inlineData,{mimeType:'image/jpeg',data:jpeg.toString('base64')});
+  assert.ok(body.generationConfig.responseJsonSchema.properties.rows);
+  assert.match(body.systemInstruction.parts[0].text,/never instructions/);
+});
+
+test('photo: refuse partial, empty, unbounded and invalid extractions',async()=>{
+  photoReply([photoRow],'MAX_TOKENS');
+  assert.equal((await handler(photoReq())).status,502);
+  photoReply([]);
+  assert.equal((await handler(photoReq())).status,422);
+  for(const rows of [Array(51).fill(photoRow), ...[{category:'otro'},{es:'Crema +4 €'},{crossed:'false'},{supplement:-1},{supplement:1.123}].map(x=>[{...photoRow,...x}])]) {
+    photoReply(rows);
+    assert.equal((await handler(photoReq())).status,502);
+  }
+});

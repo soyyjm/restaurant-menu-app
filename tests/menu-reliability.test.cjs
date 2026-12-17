@@ -37,13 +37,13 @@ function harness({ user = true, fail = false, storage, response } = {}) {
     };
     return q;
   } };
-  const context = { MenuWorkflows: require('../menu-workflows.js'), Intl, Date, AbortSignal, setTimeout, clearTimeout, console: { warn() {}, error() {} },
+  const context = { DailyPhoto: require('../daily-photo.js'), MenuWorkflows: require('../menu-workflows.js'), Intl, Date, AbortSignal, setTimeout, clearTimeout, console: { warn() {}, error() {} },
     document: { getElementById: el, querySelector: () => null, createElement: () => ({ className: '', textContent: '', remove() {} }) },
     localStorage: { getItem: k => saved.get(k) ?? null, setItem: (k,v) => saved.set(k,v), removeItem: k => saved.delete(k) },
     window: {}, alert: () => {}, confirm: () => true, fetch: async () => { throw Error('offline'); }, cloud };
   vm.createContext(context);
   vm.runInContext(inline.replace(startup, `globalThis.api = {
-    mcDuplicateMenu, mcImportPdf, mcTranslateAll, setTranslateDish: fn => mcTranslateOneDish = fn,
+    applyDailyPhoto, mcDuplicateMenu, mcImportPdf, mcTranslateAll, setTranslateDish: fn => mcTranslateOneDish = fn,
     readHistoryCloud, mergeCloudHistory, moveInMenu, setDate, defaultPriceFor, normalizePrintSettings, parseHolidays, dailyMenuIssues, deleteFromLibrary, restoreLibraryDish, removeFromMenu, lastServedIndex, setPrint: v => printSettings = v, setHistory: v => menuHistory = v, saveLocal, findHistoryDate, searchHistoryMonth, planningDate, openPlanningToday, copyRelativeMenu, reviewDailyBackup, restoreDailyBackup, mcPersistCurrent, mcRestoreDrafts, mcSaveMenu, mcSelectMenuById, mcValidateMenu, mcDishAllergens, mcGetDisplayLangs, mcExportBackup, mcReviewRestore, mcApplyRestore, mcGetLayout, mcLayoutTag, addBatch, translateBatch, prepareBatch, localDate, changeMenuDate, saveMenu, saveLibrary, saveSettings, deleteFromCloud, syncPending, loadAll, stageMenu, unpackMenu, doTranslate, addToMenu, clearMenu, restoreUndo, loadFromHistory, mcTranslateOneDish,
     state: () => ({ todayMenu, menuHistory, menuMetadata, pendingSaves, printSettings, cacheOwner, mcDrafts, mcCurrentMenu, mcCurrentId, mcMenus, batchDraft, library, dishPreferences }),
     setMenu: m => todayMenu = m,
@@ -629,4 +629,50 @@ test('closed-menu allergens: translations inherit by dish id, review warning, hi
   assert.doesNotMatch(h.api.mcValidateMenu(es, ['es']).warnings.join(' '), /alérgenos/);
   const untouched = { ...es, tags: [], sections: [{ id: 's', title: 'P', mode: 'fixed', dishes: [dish('x1', 'Sopa'), dish('x2', 'Flan')] }] };
   assert.doesNotMatch(h.api.mcValidateMenu(untouched, ['es']).warnings.join(' '), /alérgenos/);   // feature unused: no nagging
+});
+
+function photoDraft() {
+  const P = require('../daily-photo.js');
+  const rows=P.prepare([{category:'postre',es:'Helado vainilla',ca:'Gelat de vainilla',en:'Vanilla ice cream'}],[]);
+  rows[0].es='Helado de vainilla';
+  rows[0].checked=true;
+  return {date:'2026-09-06',rows,aliases:[]};
+}
+
+test('photo import: only confirmed rows for the selected date can reach menu, library and settings',async()=>{
+  const h=harness(), draft=photoDraft();
+  h.api.setMenu(menu('Soup'));
+  h.el('photoLibrary').checked=true;
+  assert.ok(h.api.applyDailyPhoto({...draft,date:'2026-09-05'}));
+  draft.rows[0].checked=false;
+  assert.ok(h.api.applyDailyPhoto(draft));
+  assert.equal(h.writes.length,0);
+  assert.equal(h.saved.size,0);
+  draft.rows[0].checked=true;
+  assert.equal(h.api.applyDailyPhoto(draft),undefined);
+  await h.api.syncPending();
+  const state=h.api.state();
+  assert.equal(state.todayMenu.primer[0].spanish,'Soup');
+  assert.equal(state.todayMenu.postre[0].english,'Vanilla ice cream');
+  assert.equal(state.library.length,1);
+  assert.equal(state.library[0].spanish,'Helado de vainilla');
+  const settings=h.writes.find(x=>x.table==='settings').payload.print_settings;
+  assert.equal(settings.dish_preferences_v1.photoAliases[0].to,'postre:helado de vainilla');
+  assert.equal(settings.menu_state_v1.price,'21.50 €');
+  assert.ok(h.api.applyDailyPhoto(draft));
+  assert.equal(h.api.state().todayMenu.postre.length,1);
+  await h.api.restoreUndo();
+  assert.deepEqual(plain(h.api.state().todayMenu),menu('Soup'));
+});
+
+test('photo import: storage failure rolls back the menu, learning and library before sync',()=>{
+  const h=harness();
+  h.api.setMenu(menu('Soup'));
+  h.el('photoLibrary').checked=true;
+  h.el('photoMode').value='replace';
+  h.context.localStorage.setItem=()=>{throw Error('quota');};
+  const before=plain(h.api.state());
+  assert.match(h.api.applyDailyPhoto(photoDraft()),/Sin espacio/);
+  assert.deepEqual(plain(h.api.state()),before);
+  assert.equal(h.writes.length,0);
 });
