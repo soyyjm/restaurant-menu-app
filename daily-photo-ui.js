@@ -93,6 +93,7 @@ window.bindDailyPhoto = function bindDailyPhoto(editor) {
       preview.width = 720;
       preview.height = Math.min(1280, Math.round(720*canvas.height/canvas.width));
       const small = preview.getContext('2d');
+      small.imageSmoothingQuality = 'high';
       small.drawImage(canvas,0,0,preview.width,preview.height);
       const lines = P.strikeLines(small.getImageData(0,0,preview.width,preview.height));
       for (const quality of [.91,.8,.67]) {

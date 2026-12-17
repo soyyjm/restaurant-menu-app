@@ -11,7 +11,7 @@
   const key = (cat, text) => cat + ':' + name(text);
   // Keep the original Spanish/price as the storage key. Only fold variants for lookup.
   const spellings = new Map([
-    ['pudding','pudin'], ['puding','pudin'], ['puddin','pudin'], ['budin','pudin'],
+    ['pudim','pudin'], ['pudding','pudin'], ['puding','pudin'], ['puddin','pudin'], ['budin','pudin'],
     ['allioli','alioli'], ['crutones','picatoste'], ['croutons','picatoste'],
     ['crouton','picatoste'], ['cruton','picatoste'], ['picatostes','picatoste'],
     ['entrecote','entrecot'], ['coulan','coulant']
@@ -20,6 +20,8 @@
   function normal(text) {
     return name(strip(text).replace(/\bc\s*\/\s*/gi,' con ').replace(/\bs\s*\/\s*/gi,' sin '))
       .replace(/\s+al momento$/, '').replace(/^helado de /,'helado ')
+      .replace(/\bpimientos? del? padron\b/g,'pimiento de padron')
+      .replace(/\bsalsa soja\b/g,'salsa de soja')
       .split(' ').map(w => {
         if (spellings.has(w)) return spellings.get(w);
         // Regular Spanish plurals, preserving words such as arroz, chips, anís and couscous.
@@ -164,10 +166,34 @@
   }
 
   function checkStrikes(rows, lines) {
+    // If the model marks several rows but we see fewer strokes, keep only
+    // corroborated cancellations. The other names must be checked by the user.
+    const cancelled = rows.filter(r=>r.crossed);
+    const confirmed = new Set(), explained = new Set();
+    const distanceToName = (row,at) => Math.abs(row.top+Math.min(22,(row.bottom-row.top)/2)-at);
+    if (lines.length && cancelled.length>lines.length) {
+      for (const at of lines) {
+        const candidates=cancelled.filter(r=>r.top!=null && !confirmed.has(r))
+          .map(row=>({row, distance:distanceToName(row,at)}))
+          .sort((a,b)=>a.distance-b.distance);
+        const first=candidates[0];
+        if (first && first.distance<=32 && (!candidates[1] || candidates[1].distance-first.distance>=6)) {
+          confirmed.add(first.row);
+          explained.add(at);
+        }
+      }
+      for (const r of cancelled) {
+        if (confirmed.has(r)) continue;
+        r.crossed=false;
+        r.uncertain=true;
+        r.checkMark=true;
+      }
+    }
     for (const at of lines) {
+      if (explained.has(at)) continue;
       // For a wrapped dish the stroke runs through its first line, not its middle.
       const near=rows.filter(r=>r.top != null && r.top <= at && r.bottom >= at)
-        .map(row=>({row, distance:Math.abs(row.top+Math.min(22,(row.bottom-row.top)/2)-at)}))
+        .map(row=>({row, distance:distanceToName(row,at)}))
         .sort((a,b)=>a.distance-b.distance);
       const best=near[0];
       if (!best || best.distance>24 || best.row.crossed || best.row.mark==='correction') continue;
@@ -202,6 +228,7 @@
   function reasons(r) {
     const notes = [];
     if (r.original.crossed) notes.push('Tachado');
+    if (r.original.checkMark) notes.push('Comprobar posible tachadura');
     if (!r.selected) return notes;
     if (r.label === 'Suplemento habitual') notes.push('Nombre abreviado');
     if (r.original.uncertain || r.original.es.includes('?')) notes.push('Lectura dudosa');
@@ -230,7 +257,7 @@
   function learn(aliases, rows) {
     let next = [...aliases];
     for (const r of rows) {
-      if (!r.selected || r.original.crossed || !r.original.es || r.original.es.includes('?') || issue(r)) continue;
+      if (!r.selected || r.original.crossed || r.original.checkMark || !r.original.es || r.original.es.includes('?') || issue(r)) continue;
       const from = key(r.category, r.original.es), to = key(r.category, r.es);
       next = next.filter(a => a.from !== from);
       if (from !== to) next.unshift({ from, to });

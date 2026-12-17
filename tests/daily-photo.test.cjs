@@ -168,3 +168,14 @@ test('only exclude a likely visual strike in an overfull section, and allow reco
   rows[4].selected=true;
   assert.ok(P.issue(rows[4]));
 });
+
+test('a crossed continuation and a scribble before dessert cannot cancel two extra dishes',()=>{
+  const marked=(es,top,category='segundo')=>read(es,category,{top,bottom:top+45,crossed:true,mark:'strike'});
+  const data=[marked('Sepia',510),marked('Entrecot de ternera',559),marked('Tiramisú',850,'postre')];
+  const rows=P.prepare(P.checkStrikes(data,[533]),[]);
+  assert.deepEqual(rows.map(r=>r.selected),[false,true,true]);
+  assert.ok(rows[1].original.checkMark && rows[2].original.checkMark);
+  assert.ok(P.issue(rows[2]));
+  const [sweet]=P.prepare([read('Pudim','postre')],index([dish('Pudin','postre'),dish('Pudín de pistacho','postre')]));
+  assert.equal(sweet.es,'Pudin');
+});
