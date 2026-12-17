@@ -78,6 +78,10 @@
     const form = normal(row.es), signature = ingredients(row.es), tokens = words(row.es);
     const fixedSlot = !typing && position > 0 && position <= tail[row.category];
     const canExpand = fixedSlot && form.length >= 4 && !qualifiers.test(form);
+    // Keep the main dish ahead of coincidental side-dish matches. Similarity
+    // of a cut or protein alone may rank a suggestion but never select it.
+    const head = form.split(' ')[0];
+    const main = form.split(/ (?:con|a la|al|en|y) /)[0];
     const ranked = [];
     for (const d of entries) {
       if (d.cat !== row.category) continue;
@@ -91,9 +95,13 @@
       const expansion = canExpand && d.form.startsWith(form+' ') && !qualifiers.test(d.form);
       const times = d.positions[position] || 0;
       const repeats = fixedSlot ? d.positions.slice(1).reduce((a,b)=>a+b,0) : 0;
+      const sameHead = head.length >= 3 && !qualifiers.test(head) && d.form.split(' ')[0] === head;
+      const sameMain = sameHead && (d.form === main || d.form.startsWith(main+' '));
+      const similarity = 2 * overlap / (tokens.size + d.tokens.size || 1);
+      const priority = sameMain ? 1.15 : sameHead ? .7 : 0;
       const score = learned ? 6 : same ? 5 : sameForm ? 4.5 : sameList ? 4 : reordered ? 3.5 :
-        expansion ? 2.5 : prefix ? 2 : 2 * overlap / (tokens.size + d.tokens.size || 1);
-      if (score >= .35 || overlap && overlap === tokens.size || (!typing && times >= 2)) {
+        expansion ? 2.5 : prefix ? 2.4 : priority + similarity;
+      if (sameMain || similarity >= .35 || score >= 2.4 || overlap && overlap === tokens.size || (!typing && times >= 2)) {
         ranked.push({ d, score, times, repeats, learned, reordered, expansion });
       }
     }

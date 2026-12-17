@@ -179,3 +179,16 @@ test('a crossed continuation and a scribble before dessert cannot cancel two ext
   const [sweet]=P.prepare([read('Pudim','postre')],index([dish('Pudin','postre'),dish('Pudín de pistacho','postre')]));
   assert.equal(sweet.es,'Pudin');
 });
+
+test('the cut outranks shared sides but a changed side cannot force a match or a price',()=>{
+  const beef=dish('Entrecot de ternera a la parrilla con su guarnición (+5.00€)','segundo');
+  const distractors=['chimichurri','salsa de alcaparras','vinagreta','salsa de pimienta'].map(
+    sauce=>dish('Vacío de ternera con '+sauce+' y verduras salteadas','segundo'));
+  const day={segundo:[beef]};
+  const entries=index([...distractors,beef],{'2026-12-10':day,'2026-12-11':day});
+  const [r]=P.prepare([read('Entrecot de ternera con verduras salteadas','segundo')],entries);
+  assert.equal(r.hit,null);
+  assert.equal(r.options[0].d.es,'Entrecot de ternera a la parrilla con su guarnición');
+  assert.equal(r.price,'');
+  assert.ok(P.issue(r));
+});
