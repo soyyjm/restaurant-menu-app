@@ -494,7 +494,8 @@ function viewTables(day, bs, lang = 'zh') {
         ${b.order.comments ? `<p style="margin:6px 0 0;font-size:13px">💬 ${esc(b.order.comments)}</p>` : ''}
         ${sup ? `<p style="margin:6px 0 0;font-size:13px;color:var(--warn)">${T.sup(sup)}</p>` : ''}`
       : `<p class="muted" style="margin:10px 0 0">${b.order ? T.staleOrder : T.noOrder}</p>`}
-      ${b.notes && lang === 'zh' ? `<p class="muted" style="margin:8px 0 0;font-size:12.5px">${T.notes}${esc(b.notes)}</p>` : ''}
+      ${b.notes ? (lang === 'zh' ? `<p class="muted" style="margin:8px 0 0;font-size:12.5px">${T.notes}${esc(b.notes)}</p>`
+        : `<p style="margin:10px 0 0;padding:5px 8px;border:2px solid #000;border-radius:6px;font-size:13px;font-weight:600;break-inside:avoid">${T.notes}${esc(b.notes)}</p>`) : ''}
       ${lang === 'zh' ? `<p class="noprint" style="margin:10px 0 0"><button class="btn sm" data-act="order">${b.order ? '改点餐' : '代客点餐'}</button></p>` : ''}
     </div>`;
   }).join('')}</div>`;
