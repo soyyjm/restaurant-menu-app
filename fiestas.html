@@ -66,7 +66,8 @@ tr:last-child td{border-bottom:0}
 .row .name{flex:1}
 .kv{margin:0;padding:0;list-style:none;font-size:13.5px}
 .kv li{display:flex;gap:6px;padding:2px 0}
-.kv li b{min-width:24px;text-align:right}
+.kv li>b{flex:none;min-width:24px;text-align:right}
+.kv li>span{flex:1;min-width:0}
 .sub{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.06em;margin:8px 0 2px}
 .login{max-width:360px;margin:80px auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
 .login h2{margin:0 0 14px;font-size:18px}
@@ -141,6 +142,11 @@ dialog h2{margin:0 0 12px;font-size:17px}
   header,.tabs,.tools,.noprint,.toast{display:none!important}
   body{background:#fff;color:#000;font-size:12px}
   .card,.stat,table{border-color:#bbb;break-inside:avoid}
+  /* Kitchen summary: two flowing columns; long cards may continue on the next page (no blank pages). */
+  .kgrid{display:block;columns:2;column-gap:12px}
+  .kgrid .card{break-inside:auto;box-decoration-break:clone;-webkit-box-decoration-break:clone;margin-bottom:12px}
+  .kgrid .row,.kgrid li,.kgrid p{break-inside:avoid}
+  .kgrid h3,.kgrid .sub{break-after:avoid}
   .print-title{display:block!important;font-size:18px;font-weight:600;margin-bottom:8px}
 }
 .print-title{display:none}
@@ -449,7 +455,7 @@ function viewKitchen(day, bs, lang = 'zh') {
   let h = statsHtml(bs, lang) + (lang === 'zh' ? `<div class="tools noprint"><button class="btn primary" onclick="print()">打印后厨单（西班牙语）</button><button class="btn" id="exportCsv">导出 Excel（西班牙语）</button></div>` : '');
   if (pending.length) h += `<div class="locked">${T.onlyDone(done.length, pending.length, pending.reduce((s, b) => s + b.adults + b.kids, 0), tableList(pending, T))}</div>`;
   if (pend.length) h += `<div class="locked">${T.pendTables(pend.length, tableList(pend, T))}</div>`;
-  h += `<div class="grid">
+  h += `<div class="grid kgrid">
     ${arrivalCard(bs, T)}
     ${picaCard(day, bs, T)}
     <div class="card"><h3>${T.adultsMenu(ad)}</h3>${F.courses.map(c => courseBlock(T.course(c), F.expand(day.menu[c.id]), ta[c.id], ad, lang)).join('')}</div>
