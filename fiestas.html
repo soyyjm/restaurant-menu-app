@@ -138,6 +138,16 @@ dialog h2{margin:0 0 12px;font-size:17px}
 .tk-li.sp span{font-weight:600}
 /* 80 mm receipt slips (pica-pica / postres): one slip per copy, on the paper size chosen in the print dialog. */
 .sl{width:100%;max-width:72mm;margin:0 auto;box-sizing:border-box;padding:2mm 3mm 5mm;font:600 12pt/1.3 Jost,Arial,sans-serif;color:#000;background:#fff;overflow-wrap:anywhere;break-inside:avoid}
+.sp-set{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 14px;font-size:14px}
+.sp-set select{margin-left:6px;font:inherit;padding:7px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;max-width:230px}
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.sp{padding:14px}.sp-top{display:flex;gap:14px;align-items:center;margin-bottom:12px}.sp-top b{font-size:44px;line-height:1}
+.sp-top span{font-size:19px;font-weight:600}.sp-top small{display:block;font-size:14px;font-weight:400;color:var(--muted)}
+.sp-warn{margin:0 0 8px;color:var(--warn);font-weight:600}.sp-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sp-big{font-family:inherit;font-size:20px;line-height:1.2;font-weight:700;min-height:78px;border:0;border-radius:12px;background:var(--accent);color:#fff;cursor:pointer}
+.sp-big small{display:block;font-size:13px;font-weight:500;margin-top:4px}.sp-big.sent{background:var(--okbg);color:var(--ok);box-shadow:inset 0 0 0 2px var(--ok)}
+.sp button:disabled{opacity:.45;cursor:default}.sp-one{margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+.sp-one button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:7px;padding:5px 7px;margin:3px 0 0 5px;cursor:pointer}
 .slip-btns{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 0;font-size:13.5px}
 .slip-btns span{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
 .sl + .sl{break-before:page;page-break-before:always}
@@ -235,6 +245,7 @@ dialog.wide{width:min(760px,96vw)}
 <script src="/fiestas/menus.js"></script>
 <script src="/fiestas/api.js"></script>
 <script src="/fiestas/menu-image.js"></script>
+<script src="/fiestas/slips.js"></script>
 <script>
 (function () {
 'use strict';
@@ -244,6 +255,8 @@ const fmtDay = (iso, o) => new Intl.DateTimeFormat('zh-CN', { timeZone: 'UTC', .
 const fmtEs = (iso, o) => new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', ...o }).format(new Date(iso + 'T12:00:00Z'));
 const state = { day: F.days[0].date, tab: 'list', all: [], q: '' };
 try { const s = JSON.parse(localStorage.getItem('fiestas-staff-ui') || '{}'); if (F.dayOf(s.day)) state.day = s.day; if (s.tab) state.tab = s.tab; } catch {}
+// Opened by the Comandas Sol program: straight to today's slips.
+if (location.hash === '#slips') { state.tab = 'slips'; const t = new Date(), iso = new Date(t - t.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); if (F.dayOf(iso)) state.day = iso; }
 const remember = () => { try { localStorage.setItem('fiestas-staff-ui', JSON.stringify({ day: state.day, tab: state.tab })); } catch {} };
 
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
@@ -339,6 +352,7 @@ async function load() {
   try { state.all = await API.listBookings(); }
   catch (e) { if (e.code === 'auth') return renderLogin('登录已过期，请重新登录'); root.innerHTML = `<div class="empty">读取数据失败：${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">重试</button></div>`; return; }
   render();
+  if (state.tab === 'slips') slipConnect();
 }
 
 // ---------- shell ----------
@@ -348,7 +362,7 @@ function render() {
     const list = state.all.filter(b => b.day === d.date), done = list.filter(valid).length;
     return `<button role="tab" data-day="${d.date}" aria-selected="${d.date === state.day}"><b>${fmtDay(d.date, { month: 'numeric', day: 'numeric' })} ${esc(d.zh)}</b><small>${list.length} 桌 · 已点餐 ${done}</small></button>`;
   }).join('');
-  const tabs = [['list', '订台名单'], ['kitchen', '后厨汇总'], ['tables', '按桌明细']]
+  const tabs = [['list', '订台名单'], ['kitchen', '后厨汇总'], ['tables', '按桌明细'], ['slips', '打小票']]
     .map(([id, l]) => `<button role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${l}</button>`).join('');
   root.innerHTML = `<header><div class="wrap">
       <div class="top"><h1>节日订餐管理</h1>${API.demo ? '<span class="demo">演示版 · 数据只存在本机</span>' : ''}
@@ -362,7 +376,7 @@ function render() {
       <div id="view"></div></main>`;
   const v = document.getElementById('view');
   const view = state.tab === 'kitchen' ? viewKitchen : viewTables;
-  v.innerHTML = state.tab === 'list' ? viewList(day, bs)
+  v.innerHTML = state.tab === 'list' ? viewList(day, bs) : state.tab === 'slips' ? viewSlips(bs)
     : `<div class="screen-only">${view(day, bs, 'zh')}</div><div class="print-only">${view(day, bs, 'es')}</div>`;
 }
 
@@ -582,18 +596,20 @@ function printBox() {
 }
 
 // ---------- 80 mm receipt slips: pica-pica or postres, COCINA + SALA ----------
+function slipLines(b, kind) { // null = no valid order for this number of people
+  if (kind === 'pica') return picaPlan(b).map(i => ({ n: i.plates, text: `${i.short} ${i.plate ? TX.es.perPlateSizes(i.sp) : TX.es.perPlatePcs(i.per)}` }));
+  return valid(b) ? comandaLines(b).find(x => x.c.id === 'postre').lines.map(l => ({ n: l.n, text: `${l.kind === 'otro' ? '⚠ ' : ''}${l.kid ? 'INF · ' : ''}${l.text}` })) : null;
+}
+const slipMissing = b => b.order ? 'Cambió el número de personas: falta el pedido nuevo.' : 'SIN PEDIDO — tomar nota en la mesa.';
 function slipHtml(b, kind, copy) {
-  const v = valid(b);
-  let lines;
-  if (kind === 'pica') lines = picaPlan(b).map(i => ({ n: i.plates, text: `${i.short} ${i.plate ? TX.es.perPlateSizes(i.sp) : TX.es.perPlatePcs(i.per)}` }));
-  else lines = v ? comandaLines(b).find(x => x.c.id === 'postre').lines.map(l => ({ n: l.n, text: `${l.kind === 'otro' ? '⚠ ' : ''}${l.kid ? 'INF · ' : ''}${l.text}` })) : null;
+  const lines = slipLines(b, kind);
   const al = b.order && b.order.allergies, co = b.order && b.order.comments;
   return `<div class="sl"><div class="sl-top">${kind === 'pica' ? 'PICA-PICA' : 'POSTRES'}<span>${copy}</span></div>
     <div class="sl-mesa">MESA ${b.table_no ? esc(b.table_no) : '____'}</div>
     <div class="sl-who">${esc(b.name)}${b.arrival ? ` · ${esc(b.arrival)} h` : ''}<br>${b.adults + b.kids} pers.: ${b.adults} adultos${b.kids ? ` + ${b.kids} niños` : ''}</div>
     ${al ? `<div class="sl-al">⚠ ALERGIAS / PETICIONES: ${esc(al)}</div>` : ''}
     ${lines ? lines.map(l => `<div class="sl-li"><b>${l.n}×</b><span>${esc(l.text)}</span></div>`).join('')
-      : `<div class="sl-al">${b.order ? 'Cambió el número de personas: falta el pedido nuevo.' : 'SIN PEDIDO — tomar nota en la mesa.'}</div>`}
+      : `<div class="sl-al">${slipMissing(b)}</div>`}
     ${co ? `<div class="sl-co">Comentario: ${esc(co)}</div>` : ''}</div>`;
 }
 // A page cannot choose the printer, so each copy also has its own button: COCINA to one printer, SALA to the other.
@@ -614,6 +630,80 @@ function printSlips(kind, id, copy) {
   window.addEventListener('afterprint', () => page.remove(), { once: true });
   printBox();
 }
+
+// ---------- slips through the Comandas Sol program: one tap, COCINA and SALA each on its own printer ----------
+const slipBox = { ok: null, printers: [], busy: false };
+const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify(v)); } catch {} return {}; };
+const slipPrinters = () => {
+  const saved = store('fiestas-printers'), find = re => slipBox.printers.find(p => re.test(p)) || '';
+  const pick = (c, re) => slipBox.printers.includes(saved[c]) ? saved[c] : saved[c] ? '' : find(re); // a missing printer must be chosen again
+  return { COCINA: pick('COCINA', /postre/i), SALA: pick('SALA', /caja/i) };
+};
+function slipData(b, kind) {
+  const lines = slipLines(b, kind), o = b.order || {};
+  return { title: kind === 'pica' ? 'PICA-PICA' : 'POSTRES', mesa: `MESA ${b.table_no || '____'}`, name: `${b.name}${b.arrival ? ` · ${b.arrival} h` : ''}`,
+    info: `${b.adults + b.kids} pers.: ${b.adults} adultos${b.kids ? ` + ${b.kids} niños` : ''}`,
+    alert: [lines ? '' : slipMissing(b), o.allergies ? `ALERGIAS / PETICIONES: ${o.allergies}` : ''].filter(Boolean).join('\n'),
+    lines: lines || [], comment: o.comments ? `Comentario: ${o.comments}` : '' };
+}
+function viewSlips(bs) {
+  const P = slipPrinters(), sent = store('fiestas-slips-sent');
+  const sel = (c, zh) => `<label>${c}（${zh}）<select data-printer="${c}"><option value="">— 选打印机 —</option>${slipBox.printers.map(p => `<option${p === P[c] ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`;
+  const head = slipBox.ok === null ? '<p class="muted">正在连接打印程序…</p>'
+    : !slipBox.ok ? `<div class="locked">没有连上打印程序。请在餐馆电脑上双击「ComandasSol」；如果 Chrome 询问是否允许访问本机设备，请点「Permitir」。<br>连不上时，可以在「按桌明细」里用普通打印。</div>`
+    : `<div class="sp-set">${sel('COCINA', '厨房')}${sel('SALA', '外面')}<button class="btn sm" id="slipTest">试打一张</button></div>`;
+  const off = slipBox.ok && P.COCINA && P.SALA ? '' : ' disabled';
+  const big = (b, k, n) => { const t = sent[b.id + k]; return `<button class="sp-big${t ? ' sent' : ''}" data-send="${k}"${off}>${n}<small>${t ? `✓ 已发送 ${esc(t)}` : '厨房 + 外面'}</small></button>`; };
+  const one = (k, c, n) => `<button data-send="${k}" data-copy="${c}"${off}>${n}</button>`;
+  return `${head}<div class="sp-grid">${bs.map(b => `<div class="card sp" data-id="${esc(b.id)}">
+      <div class="sp-top"><b>${esc(b.table_no || '?')}</b><span>${esc(b.name)}<small>${esc(b.arrival || '')} · ${b.adults + b.kids} 人</small></span></div>
+      ${valid(b) ? '' : '<p class="sp-warn">还没有有效点餐</p>'}
+      <div class="sp-two">${big(b, 'pica', 'PICA-PICA')}${big(b, 'postre', 'POSTRE')}</div>
+      <p class="sp-one">只打一张：${one('pica', 'COCINA', 'Pica 厨房')}${one('pica', 'SALA', 'Pica 外面')}${one('postre', 'COCINA', 'Postre 厨房')}${one('postre', 'SALA', 'Postre 外面')}</p></div>`).join('') || '<div class="empty">这一天还没有订台</div>'}</div>`;
+}
+async function slipConnect() {
+  const was = JSON.stringify([slipBox.ok, slipBox.printers]);
+  try { const s = await FiestasSlips.status(); slipBox.ok = s.app === 'comandas-sol'; slipBox.printers = s.printers || []; }
+  catch { slipBox.ok = false; }
+  if (state.tab === 'slips' && document.getElementById('view') && !slipBox.busy && was !== JSON.stringify([slipBox.ok, slipBox.printers])) render();
+}
+async function sendCopies(d, copies) { // returns the copies that failed
+  const P = slipPrinters(), bad = [];
+  for (const c of copies) try { await FiestasSlips.print(P[c], d, c); } catch (x) { bad.push(`${c}（${P[c]}）：${x.message}`); }
+  return bad;
+}
+async function sendSlip(el) {
+  if (slipBox.busy) return;
+  const id = el.closest('[data-id]').dataset.id, kind = el.dataset.send, copies = el.dataset.copy ? [el.dataset.copy] : ['COCINA', 'SALA'];
+  const t = store('fiestas-slips-sent')[id + kind];
+  if (!el.dataset.copy && t && !confirm(`这张 ${t} 已经打过了。再打一次吗？`)) return;
+  slipBox.busy = true; el.disabled = true;
+  try {
+    let stale = false;
+    try { state.all = await API.listBookings(); } catch { stale = true; } // always the latest order; offline, what is on screen
+    const b = state.all.find(x => x.id === id);
+    if (!b) return alert('这一桌已经不在名单里了。');
+    const bad = await sendCopies(slipData(b, kind), copies);
+    if (bad.length) alert(`没有打出来：\n${bad.join('\n')}\n\n请检查打印机，再用「只打一张」补打。`);
+    if (!el.dataset.copy && bad.length < copies.length) { const s = store('fiestas-slips-sent'); s[id + kind] = new Date().toTimeString().slice(0, 5); store('fiestas-slips-sent', s); }
+    if (!bad.length) toast(stale ? '已发送（没有网络，用的是屏幕上的点单）' : `已发送：${b.table_no || '?'} 号桌`);
+  } finally { slipBox.busy = false; render(); }
+}
+async function testSlips(el) {
+  el.disabled = true;
+  const bad = await sendCopies({ title: 'PRUEBA', mesa: 'MESA 0', name: 'Prueba · 13:00 h', info: 'No es un pedido', alert: '', lines: [{ n: 1, text: 'Zamburiñas, jamón, piña: ñ á é í ó ú ç' }], comment: '' }, ['COCINA', 'SALA']);
+  el.disabled = false;
+  if (bad.length) alert('没有打出来：\n' + bad.join('\n')); else toast('试打已发送到两台打印机');
+}
+root.addEventListener('change', e => {
+  const c = e.target.dataset.printer; if (!c) return;
+  store('fiestas-printers', { ...slipPrinters(), [c]: e.target.value }); render();
+});
+setInterval(async () => {
+  if (state.tab !== 'slips' || !document.getElementById('view') || slipBox.busy || document.activeElement?.tagName === 'SELECT') return;
+  await slipConnect();
+  try { const a = await API.listBookings(); if (!slipBox.busy && state.tab === 'slips' && JSON.stringify(a) !== JSON.stringify(state.all)) { state.all = a; render(); } } catch {}
+}, 20000);
 
 // ---------- CSV ----------
 function specials(b) {
@@ -765,14 +855,16 @@ oform.addEventListener('submit', async e => {
 
 // ---------- events ----------
 root.addEventListener('click', async e => {
-  const el = e.target.closest('[data-day],[data-tab],[data-act],#add,#bulkBtn,#exportCsv,#lock,#logout,#resetDemo,#menuImg,#menuPdf,#printComandas,[data-slip]');
+  const el = e.target.closest('[data-day],[data-tab],[data-act],#add,#bulkBtn,#exportCsv,#lock,#logout,#resetDemo,#menuImg,#menuPdf,#printComandas,[data-slip],[data-send],#slipTest');
   if (!el) return;
   if (el.dataset.day) { state.day = el.dataset.day; remember(); return render(); }
-  if (el.dataset.tab) { state.tab = el.dataset.tab; remember(); return render(); }
+  if (el.dataset.tab) { state.tab = el.dataset.tab; remember(); render(); if (state.tab === 'slips') slipConnect(); return; }
   if (el.id === 'add') return openBooking();
   if (el.id === 'bulkBtn') return bulk.showModal();
   if (el.id === 'exportCsv') return exportCsv();
   if (el.id === 'printComandas') return printComandas();
+  if (el.id === 'slipTest') return testSlips(el);
+  if (el.dataset.send) return sendSlip(el);
   if (el.dataset.slip) { const card = el.closest('[data-id]'); return printSlips(el.dataset.slip, card && card.dataset.id, el.dataset.copy); }
   if (el.id === 'menuImg' || el.id === 'menuPdf') {
     const label = el.textContent; el.disabled = true; el.textContent = '生成中…';
