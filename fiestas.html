@@ -136,8 +136,8 @@ dialog h2{margin:0 0 12px;font-size:17px}
 .tk-li.none{font-style:italic;color:#333}
 .tk-li.pend{font-weight:700}
 .tk-li.sp span{font-weight:600}
-/* 80 mm receipt slips (pica-pica / postres): one slip per copy, page height set when printing. */
-.sl{width:72mm;margin:0 auto;box-sizing:border-box;padding:3mm 1mm 5mm;font:600 12pt/1.3 Jost,Arial,sans-serif;color:#000;background:#fff;overflow-wrap:anywhere;break-inside:avoid}
+/* 80 mm receipt slips (pica-pica / postres): one slip per copy, on the paper size chosen in the print dialog. */
+.sl{width:100%;max-width:72mm;margin:0 auto;box-sizing:border-box;padding:2mm 3mm 5mm;font:600 12pt/1.3 Jost,Arial,sans-serif;color:#000;background:#fff;overflow-wrap:anywhere;break-inside:avoid}
 .sl + .sl{break-before:page;page-break-before:always}
 .sl-top{display:flex;justify-content:space-between;align-items:center;font-size:13pt;font-weight:700}
 .sl-top span{border:2px solid #000;padding:.5mm 2.5mm}
@@ -599,12 +599,10 @@ function printSlips(kind, id) {
   if (!bs.length) return toast('这一天还没有订台');
   const box = document.getElementById('comandas');
   box.innerHTML = bs.map(b => slipHtml(b, kind, 'COCINA') + slipHtml(b, kind, 'SALA')).join('');
-  // The paper is a roll: make the page as tall as the tallest slip (CSS px → mm) so nothing is split.
-  box.style.cssText = 'display:block;position:absolute;left:-10000px;top:0;width:80mm';
-  const h = Math.ceil(Math.max(...[...box.children].map(x => x.getBoundingClientRect().height)) * 25.4 / 96) + 3;
-  box.style.cssText = '';
+  // Receipt drivers offer fixed paper lengths. Asking for another size makes Chrome centre the slip on the
+  // driver's paper, so take the printer's own paper: slip at the top, and no margin (no date/URL header).
   const page = document.createElement('style');
-  page.textContent = `@page{size:80mm ${Math.max(h, 81)}mm;margin:0}`;
+  page.textContent = '@page{size:auto;margin:0}';
   document.head.append(page);
   window.addEventListener('afterprint', () => page.remove(), { once: true });
   printBox();
