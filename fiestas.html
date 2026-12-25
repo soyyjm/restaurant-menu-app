@@ -138,6 +138,8 @@ dialog h2{margin:0 0 12px;font-size:17px}
 .tk-li.sp span{font-weight:600}
 /* 80 mm receipt slips (pica-pica / postres): one slip per copy, on the paper size chosen in the print dialog. */
 .sl{width:100%;max-width:72mm;margin:0 auto;box-sizing:border-box;padding:2mm 3mm 5mm;font:600 12pt/1.3 Jost,Arial,sans-serif;color:#000;background:#fff;overflow-wrap:anywhere;break-inside:avoid}
+.slip-btns{display:flex;flex-wrap:wrap;gap:8px 22px;margin:10px 0 0;font-size:13.5px}
+.slip-btns span{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
 .sl + .sl{break-before:page;page-break-before:always}
 .sl-top{display:flex;justify-content:space-between;align-items:center;font-size:13pt;font-weight:700}
 .sl-top span{border:2px solid #000;padding:.5mm 2.5mm}
@@ -492,7 +494,7 @@ function orderList(items, lang) {
 function viewTables(day, bs, lang = 'zh') {
   const T = TX[lang];
   if (!bs.length) return `<div class="empty">${T.noBookings}</div>`;
-  return statsHtml(bs, lang) + (lang === 'zh' ? `<div class="tools noprint"><button class="btn primary" id="printComandas" title="每桌一页 A4：上半张给厨房，下半张给跑堂，沿虚线裁开">打印出菜单 Comandas（每桌 2 联）</button><button class="btn" data-slip="pica" title="80 mm 小票，每桌 2 联：厨房 + 跑堂">小票 Pica-pica（全部桌）</button><button class="btn" data-slip="postre" title="80 mm 小票，每桌 2 联：厨房 + 跑堂">小票 Postre（全部桌）</button><button class="btn" onclick="print()">打印按桌明细（西班牙语）</button><button class="btn" id="exportCsv">导出 Excel（西班牙语）</button></div>` : '') + `
+  return statsHtml(bs, lang) + (lang === 'zh' ? `<div class="tools noprint"><button class="btn primary" id="printComandas" title="每桌一页 A4：上半张给厨房，下半张给跑堂，沿虚线裁开">打印出菜单 Comandas（每桌 2 联）</button><button class="btn" onclick="print()">打印按桌明细（西班牙语）</button><button class="btn" id="exportCsv">导出 Excel（西班牙语）</button></div>${slipBtns('（全部桌）')}` : '') + `
   <div class="grid">${bs.map(b => {
     const [cls, label] = status(b, lang), sup = supTotal(b);
     return `<div class="card" data-id="${b.id}"><h3>${lang === 'es' ? `<span class="tn">MESA ${b.table_no ? esc(b.table_no) : '____'}</span>` : b.table_no ? `<span class="tn">${esc(b.table_no)}</span>` : ''}<span style="flex:1">${esc(b.name)}</span><span class="badge b-${cls}">${label}</span></h3>
@@ -510,7 +512,7 @@ function viewTables(day, bs, lang = 'zh') {
       : `<p class="muted" style="margin:10px 0 0">${b.order ? T.staleOrder : T.noOrder}</p>`}
       ${b.notes ? (lang === 'zh' ? `<p class="muted" style="margin:8px 0 0;font-size:12.5px">${T.notes}${esc(b.notes)}</p>`
         : `<p style="margin:10px 0 0;padding:5px 8px;border:2px solid #000;border-radius:6px;font-size:13px;font-weight:600;break-inside:avoid">${T.notes}${esc(b.notes)}</p>`) : ''}
-      ${lang === 'zh' ? `<p class="noprint" style="margin:10px 0 0"><button class="btn sm" data-act="order">${b.order ? '改点餐' : '代客点餐'}</button> <button class="btn sm" data-slip="pica">小票 Pica-pica</button> <button class="btn sm" data-slip="postre">小票 Postre</button></p>` : ''}
+      ${lang === 'zh' ? `<p class="noprint" style="margin:10px 0 0"><button class="btn sm" data-act="order">${b.order ? '改点餐' : '代客点餐'}</button></p>${slipBtns('')}` : ''}
     </div>`;
   }).join('')}</div>`;
 }
@@ -594,11 +596,16 @@ function slipHtml(b, kind, copy) {
       : `<div class="sl-al">${b.order ? 'Cambió el número de personas: falta el pedido nuevo.' : 'SIN PEDIDO — tomar nota en la mesa.'}</div>`}
     ${co ? `<div class="sl-co">Comentario: ${esc(co)}</div>` : ''}</div>`;
 }
-function printSlips(kind, id) {
+// A page cannot choose the printer, so each copy also has its own button: COCINA to one printer, SALA to the other.
+function slipBtns(where) {
+  return `<div class="slip-btns noprint">${[['pica', 'Pica-pica'], ['postre', 'Postre']].map(([k, n]) => `<span>小票 ${n}${where}：
+    <button class="btn sm" data-slip="${k}" data-copy="COCINA">厨房</button><button class="btn sm" data-slip="${k}" data-copy="SALA">跑堂</button><button class="btn sm" data-slip="${k}">两联</button></span>`).join('')}</div>`;
+}
+function printSlips(kind, id, copy) {
   const bs = dayBookings().filter(b => !id || b.id === id);
   if (!bs.length) return toast('这一天还没有订台');
   const box = document.getElementById('comandas');
-  box.innerHTML = bs.map(b => slipHtml(b, kind, 'COCINA') + slipHtml(b, kind, 'SALA')).join('');
+  box.innerHTML = bs.map(b => (copy ? [copy] : ['COCINA', 'SALA']).map(c => slipHtml(b, kind, c)).join('')).join('');
   // Receipt drivers offer fixed paper lengths. Asking for another size makes Chrome centre the slip on the
   // driver's paper, so take the printer's own paper: slip at the top, and no margin (no date/URL header).
   const page = document.createElement('style');
@@ -766,7 +773,7 @@ root.addEventListener('click', async e => {
   if (el.id === 'bulkBtn') return bulk.showModal();
   if (el.id === 'exportCsv') return exportCsv();
   if (el.id === 'printComandas') return printComandas();
-  if (el.dataset.slip) { const card = el.closest('[data-id]'); return printSlips(el.dataset.slip, card && card.dataset.id); }
+  if (el.dataset.slip) { const card = el.closest('[data-id]'); return printSlips(el.dataset.slip, card && card.dataset.id, el.dataset.copy); }
   if (el.id === 'menuImg' || el.id === 'menuPdf') {
     const label = el.textContent; el.disabled = true; el.textContent = '生成中…';
     try { const o = { lang: 'es', kids: true, host: null };
