@@ -147,6 +147,9 @@ dialog h2{margin:0 0 12px;font-size:17px}
   .kgrid .card{break-inside:auto;box-decoration-break:clone;-webkit-box-decoration-break:clone;margin-bottom:12px}
   .kgrid .row,.kgrid li,.kgrid p{break-inside:avoid}
   .kgrid h3,.kgrid .sub{break-after:avoid}
+  /* Browsers drop background colours when printing, so the table number is black on white. */
+  .card h3{flex-wrap:wrap}
+  .card h3 .tn{background:none;color:#000;border:2px solid #000;font-size:16px;font-weight:700;white-space:nowrap}
   .print-title{display:block!important;font-size:18px;font-weight:600;margin-bottom:8px}
 }
 .print-title{display:none}
@@ -481,7 +484,7 @@ function viewTables(day, bs, lang = 'zh') {
   return statsHtml(bs, lang) + (lang === 'zh' ? `<div class="tools noprint"><button class="btn primary" id="printComandas" title="每桌一页 A4：上半张给厨房，下半张给跑堂，沿虚线裁开">打印出菜单 Comandas（每桌 2 联）</button><button class="btn" onclick="print()">打印按桌明细（西班牙语）</button><button class="btn" id="exportCsv">导出 Excel（西班牙语）</button></div>` : '') + `
   <div class="grid">${bs.map(b => {
     const [cls, label] = status(b, lang), sup = supTotal(b);
-    return `<div class="card" data-id="${b.id}"><h3>${b.table_no ? `<span class="tn">${esc(b.table_no)}</span>` : ''}<span style="flex:1">${esc(b.name)}</span><span class="badge b-${cls}">${label}</span></h3>
+    return `<div class="card" data-id="${b.id}"><h3>${lang === 'es' ? `<span class="tn">MESA ${b.table_no ? esc(b.table_no) : '____'}</span>` : b.table_no ? `<span class="tn">${esc(b.table_no)}</span>` : ''}<span style="flex:1">${esc(b.name)}</span><span class="badge b-${cls}">${label}</span></h3>
       <div class="muted" style="font-size:13px">${b.arrival ? `<b style="color:var(--ink)">${T.at(esc(b.arrival))}</b>` : ''}${T.paxLine(b.adults, b.kids, b.adults + b.kids)}${b.phone && lang === 'zh' ? ` · ${esc(b.phone)}` : ''}</div>
       <div style="font-size:13px;margin-top:6px">🍷 ${T.drinks(F.drinksFor(b))}</div>
       <div class="sub" style="margin-top:10px">Pica-pica</div>
