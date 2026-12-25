@@ -136,6 +136,17 @@ dialog h2{margin:0 0 12px;font-size:17px}
 .tk-li.none{font-style:italic;color:#333}
 .tk-li.pend{font-weight:700}
 .tk-li.sp span{font-weight:600}
+/* 80 mm receipt slips (pica-pica / postres): one slip per copy, page height set when printing. */
+.sl{width:72mm;margin:0 auto;box-sizing:border-box;padding:3mm 1mm 5mm;font:600 12pt/1.3 Jost,Arial,sans-serif;color:#000;background:#fff;overflow-wrap:anywhere;break-inside:avoid}
+.sl + .sl{break-before:page;page-break-before:always}
+.sl-top{display:flex;justify-content:space-between;align-items:center;font-size:13pt;font-weight:700}
+.sl-top span{border:2px solid #000;padding:.5mm 2.5mm}
+.sl-mesa{font:700 30pt/1.1 Jost,Arial,sans-serif;margin-top:1.5mm}
+.sl-who{border-bottom:2.5px solid #000;padding-bottom:1.5mm;margin-bottom:1.5mm}
+.sl-li{display:flex;gap:2mm;padding:1mm 0;border-bottom:1px dashed #000}
+.sl-li b{flex:none;min-width:9mm;font-size:15pt;line-height:1.1;font-weight:700}
+.sl-al{border:2.5px solid #000;padding:1.5mm;margin:1.5mm 0;font-weight:700}
+.sl-co{margin-top:1.5mm;font-size:11pt}
 .tk-empty{margin-top:4mm;font-weight:600;font-size:12pt}
 .tk-foot{margin-top:2mm;font-size:9.5pt;border-top:1px solid #999;padding-top:1mm}
 @media print{
@@ -481,7 +492,7 @@ function orderList(items, lang) {
 function viewTables(day, bs, lang = 'zh') {
   const T = TX[lang];
   if (!bs.length) return `<div class="empty">${T.noBookings}</div>`;
-  return statsHtml(bs, lang) + (lang === 'zh' ? `<div class="tools noprint"><button class="btn primary" id="printComandas" title="每桌一页 A4：上半张给厨房，下半张给跑堂，沿虚线裁开">打印出菜单 Comandas（每桌 2 联）</button><button class="btn" onclick="print()">打印按桌明细（西班牙语）</button><button class="btn" id="exportCsv">导出 Excel（西班牙语）</button></div>` : '') + `
+  return statsHtml(bs, lang) + (lang === 'zh' ? `<div class="tools noprint"><button class="btn primary" id="printComandas" title="每桌一页 A4：上半张给厨房，下半张给跑堂，沿虚线裁开">打印出菜单 Comandas（每桌 2 联）</button><button class="btn" data-slip="pica" title="80 mm 小票，每桌 2 联：厨房 + 跑堂">小票 Pica-pica（全部桌）</button><button class="btn" data-slip="postre" title="80 mm 小票，每桌 2 联：厨房 + 跑堂">小票 Postre（全部桌）</button><button class="btn" onclick="print()">打印按桌明细（西班牙语）</button><button class="btn" id="exportCsv">导出 Excel（西班牙语）</button></div>` : '') + `
   <div class="grid">${bs.map(b => {
     const [cls, label] = status(b, lang), sup = supTotal(b);
     return `<div class="card" data-id="${b.id}"><h3>${lang === 'es' ? `<span class="tn">MESA ${b.table_no ? esc(b.table_no) : '____'}</span>` : b.table_no ? `<span class="tn">${esc(b.table_no)}</span>` : ''}<span style="flex:1">${esc(b.name)}</span><span class="badge b-${cls}">${label}</span></h3>
@@ -499,7 +510,7 @@ function viewTables(day, bs, lang = 'zh') {
       : `<p class="muted" style="margin:10px 0 0">${b.order ? T.staleOrder : T.noOrder}</p>`}
       ${b.notes ? (lang === 'zh' ? `<p class="muted" style="margin:8px 0 0;font-size:12.5px">${T.notes}${esc(b.notes)}</p>`
         : `<p style="margin:10px 0 0;padding:5px 8px;border:2px solid #000;border-radius:6px;font-size:13px;font-weight:600;break-inside:avoid">${T.notes}${esc(b.notes)}</p>`) : ''}
-      ${lang === 'zh' ? `<p class="noprint" style="margin:10px 0 0"><button class="btn sm" data-act="order">${b.order ? '改点餐' : '代客点餐'}</button></p>` : ''}
+      ${lang === 'zh' ? `<p class="noprint" style="margin:10px 0 0"><button class="btn sm" data-act="order">${b.order ? '改点餐' : '代客点餐'}</button> <button class="btn sm" data-slip="pica">小票 Pica-pica</button> <button class="btn sm" data-slip="postre">小票 Postre</button></p>` : ''}
     </div>`;
   }).join('')}</div>`;
 }
@@ -559,10 +570,44 @@ function printComandas() {
   box.style.cssText = 'display:block;position:absolute;left:-10000px;top:0;width:194mm';
   box.querySelectorAll('.pg').forEach(pg => { if ([...pg.querySelectorAll('.tk')].some(t => t.scrollHeight > t.clientHeight + 1)) pg.classList.add('big'); });
   box.style.cssText = '';
+  printBox();
+}
+function printBox() {
   document.body.classList.add('print-comandas');
   const done = () => { document.body.classList.remove('print-comandas'); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   print();
+}
+
+// ---------- 80 mm receipt slips: pica-pica or postres, COCINA + SALA ----------
+function slipHtml(b, kind, copy) {
+  const v = valid(b);
+  let lines;
+  if (kind === 'pica') lines = picaPlan(b).map(i => ({ n: i.plates, text: `${i.short} ${i.plate ? TX.es.perPlateSizes(i.sp) : TX.es.perPlatePcs(i.per)}` }));
+  else lines = v ? comandaLines(b).find(x => x.c.id === 'postre').lines.map(l => ({ n: l.n, text: `${l.kind === 'otro' ? '⚠ ' : ''}${l.kid ? 'INF · ' : ''}${l.text}` })) : null;
+  const al = b.order && b.order.allergies, co = b.order && b.order.comments;
+  return `<div class="sl"><div class="sl-top">${kind === 'pica' ? 'PICA-PICA' : 'POSTRES'}<span>${copy}</span></div>
+    <div class="sl-mesa">MESA ${b.table_no ? esc(b.table_no) : '____'}</div>
+    <div class="sl-who">${esc(b.name)}${b.arrival ? ` · ${esc(b.arrival)} h` : ''}<br>${b.adults + b.kids} pers.: ${b.adults} adultos${b.kids ? ` + ${b.kids} niños` : ''}</div>
+    ${al ? `<div class="sl-al">⚠ ALERGIAS / PETICIONES: ${esc(al)}</div>` : ''}
+    ${lines ? lines.map(l => `<div class="sl-li"><b>${l.n}×</b><span>${esc(l.text)}</span></div>`).join('')
+      : `<div class="sl-al">${b.order ? 'Cambió el número de personas: falta el pedido nuevo.' : 'SIN PEDIDO — tomar nota en la mesa.'}</div>`}
+    ${co ? `<div class="sl-co">Comentario: ${esc(co)}</div>` : ''}</div>`;
+}
+function printSlips(kind, id) {
+  const bs = dayBookings().filter(b => !id || b.id === id);
+  if (!bs.length) return toast('这一天还没有订台');
+  const box = document.getElementById('comandas');
+  box.innerHTML = bs.map(b => slipHtml(b, kind, 'COCINA') + slipHtml(b, kind, 'SALA')).join('');
+  // The paper is a roll: make the page as tall as the tallest slip (CSS px → mm) so nothing is split.
+  box.style.cssText = 'display:block;position:absolute;left:-10000px;top:0;width:80mm';
+  const h = Math.ceil(Math.max(...[...box.children].map(x => x.getBoundingClientRect().height)) * 25.4 / 96) + 3;
+  box.style.cssText = '';
+  const page = document.createElement('style');
+  page.textContent = `@page{size:80mm ${Math.max(h, 81)}mm;margin:0}`;
+  document.head.append(page);
+  window.addEventListener('afterprint', () => page.remove(), { once: true });
+  printBox();
 }
 
 // ---------- CSV ----------
@@ -715,7 +760,7 @@ oform.addEventListener('submit', async e => {
 
 // ---------- events ----------
 root.addEventListener('click', async e => {
-  const el = e.target.closest('[data-day],[data-tab],[data-act],#add,#bulkBtn,#exportCsv,#lock,#logout,#resetDemo,#menuImg,#menuPdf,#printComandas');
+  const el = e.target.closest('[data-day],[data-tab],[data-act],#add,#bulkBtn,#exportCsv,#lock,#logout,#resetDemo,#menuImg,#menuPdf,#printComandas,[data-slip]');
   if (!el) return;
   if (el.dataset.day) { state.day = el.dataset.day; remember(); return render(); }
   if (el.dataset.tab) { state.tab = el.dataset.tab; remember(); return render(); }
@@ -723,6 +768,7 @@ root.addEventListener('click', async e => {
   if (el.id === 'bulkBtn') return bulk.showModal();
   if (el.id === 'exportCsv') return exportCsv();
   if (el.id === 'printComandas') return printComandas();
+  if (el.dataset.slip) { const card = el.closest('[data-id]'); return printSlips(el.dataset.slip, card && card.dataset.id); }
   if (el.id === 'menuImg' || el.id === 'menuPdf') {
     const label = el.textContent; el.disabled = true; el.textContent = '生成中…';
     try { const o = { lang: 'es', kids: true, host: null };
