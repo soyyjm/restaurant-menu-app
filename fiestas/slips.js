@@ -3,14 +3,14 @@
 // bytes to the printer we name. Text goes as an image, so accents never depend on the printer's code page.
 (function () {
   'use strict';
-  const HOST = 'http://127.0.0.1:17890', W = 576, PAD = 12; // 72 mm printable at 203 dpi
+  const HOST = 'http://127.0.0.1:17890', FULL = 576, NARROW = 448, PAD = 12; // 72 mm printable at 203 dpi; narrow = 56 mm, keeps off a print head that is weak on the right
   const FONT = 'Jost, "Segoe UI", Arial, sans-serif';
 
   function wrap(g, text, max) {
     const out = [];
     for (const para of String(text).split(/\n/)) {
       let line = '';
-      for (let word of para.split(/\s+/).filter(Boolean)) {
+      for (let word of para.replace(/\([^()]{1,18}\)/g, m => m.replace(/\s+/g, '\u00a0')).split(/[^\S\u00a0]+/).filter(Boolean)) { // "(4 + 3 pers.)" stays on one line
         while (g.measureText(word).width > max) { // a word longer than the paper
           let n = word.length - 1;
           while (n > 1 && g.measureText(word.slice(0, n)).width > max) n--;
@@ -26,7 +26,8 @@
   }
 
   // d: { title, mesa, name, info, alert, lines: [{ n, text }], comment }
-  function draw(d, copy) {
+  function draw(d, copy, narrow) {
+    const W = narrow ? NARROW : FULL;
     const c = document.createElement('canvas'); c.width = W; c.height = 6000;
     const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, c.height); g.fillStyle = '#000'; g.textBaseline = 'top';
@@ -68,9 +69,9 @@
     return Uint8Array.from(out);
   }
 
-  async function bytes(d, copy) {
+  async function bytes(d, copy, narrow) {
     try { await Promise.all(['600 36px Jost', '700 36px Jost'].map(f => document.fonts.load(f, 'Mésa 1×'))); } catch {}
-    return escpos(draw(d, copy));
+    return escpos(draw(d, copy, narrow));
   }
 
   async function call(path, body) {
@@ -87,6 +88,6 @@
   window.FiestasSlips = {
     draw, escpos, bytes,
     status: () => call('/status'),
-    print: async (printer, d, copy) => call('/print', { printer, title: `${d.title} ${d.mesa} ${copy}`, data: b64(await bytes(d, copy)) }),
+    print: async (printer, d, copy, narrow) => call('/print', { printer, title: `${d.title} ${d.mesa} ${copy}`, data: b64(await bytes(d, copy, narrow)) }),
   };
 })();
